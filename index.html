@@ -49,6 +49,7 @@ input,select{font-family:inherit}
 .pill.teal{background:var(--teal);color:#fff;width:min(56vw,640px)}
 .pill:active{transform:scale(.98);filter:brightness(.95)}
 #clock{font-weight:800;color:var(--ink);font-size:min(17vw,34vh);line-height:1;letter-spacing:.02em;white-space:nowrap}
+#playerScreen.vResult #clock{font-size:min(11vw,24vh)}
 #clock.masked{color:transparent;text-shadow:0 0 0 transparent;position:relative}
 .targetBig{font-size:clamp(26px,3.4vw,44px);font-weight:700;color:var(--ink);text-align:center}
 .targetBig .num{font-size:1.35em}
@@ -67,6 +68,17 @@ input,select{font-family:inherit}
 .dev .dWho{color:var(--muted);font-size:15px}
 .dev .dTime{font-size:30px;font-weight:800;color:var(--teal);grid-row:span 2;text-align:right}
 .dev .dState{font-size:14px;font-weight:700;color:var(--teal)}
+#rankBox{position:absolute;top:14px;right:16px;width:clamp(210px,22vw,280px);background:rgba(255,255,255,.88);border:1px solid var(--line);border-radius:16px;padding:10px 14px;font-size:15px;color:var(--text);z-index:2;pointer-events:none}
+#rankBox .rkTitle{font-weight:800;color:var(--teal);font-size:14px;margin-bottom:4px}
+#rankBox ol{list-style:none;margin:0;padding:0}
+#rankBox li{display:grid;grid-template-columns:30px 1fr auto;gap:6px;padding:3px 0;align-items:center}
+#rankBox li .rk{font-weight:900;color:var(--teal)}
+#rankBox li:first-child .rk{color:#c9930a}
+#rankBox li .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+#rankBox li .er{font-variant-numeric:tabular-nums;color:var(--muted);font-size:14px}
+#rankBox .rkEmpty{color:var(--muted);font-size:14px;padding:4px 0}
+#rankBox .rkStat{margin-top:6px;padding-top:6px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+#rankBox .rkStat b{color:var(--green)} #rankBox .rkStat i{font-style:normal;font-weight:700;color:var(--red)}
 #padTag{position:absolute;top:10px;left:14px;font-size:14px;color:var(--muted);font-weight:600}
 #nameChip{border:2px solid var(--teal);background:#fff;color:var(--teal);border-radius:999px;height:56px;padding:0 26px;font-size:clamp(18px,2vw,22px);font-weight:800;animation:chipPop .5s cubic-bezier(.2,1.6,.4,1) both, chipGlow 1.6s ease-in-out .5s infinite}
 #nameChip.done{animation:none;border-color:var(--line);color:var(--muted);font-weight:600}
@@ -152,6 +164,7 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
 <!-- 체험 화면 -->
 <div id="playerScreen" class="screen hidden">
   <div id="padTag"></div>
+  <div id="rankBox"><div class="rkTitle" id="rkTitle">현재 순위</div><ol id="rkList"></ol><div class="rkStat" id="rkStat"></div></div>
 
   <!-- 준비 -->
   <div id="pReady" class="pMid">
@@ -602,6 +615,8 @@ const Player = (function(){
     $('bReady').classList.toggle('hidden', v!=='ready');
     $('bRun').classList.toggle('hidden', v!=='run');
     $('bResult').classList.toggle('hidden', v!=='result');
+    $('rankBox').classList.toggle('hidden', v==='run');
+    $('playerScreen').classList.toggle('vResult', v==='result');
     $('resultBadge').classList.toggle('hidden', v!=='result');
     $('resultDetail').classList.toggle('hidden', v!=='result');
     $('fsBtn').classList.toggle('hidden', v!=='ready' || !document.fullscreenEnabled || !!document.fullscreenElement);
@@ -735,10 +750,30 @@ const Player = (function(){
   listeners.cfg.push(()=>{ if(entered) applyCfg(); });
   listeners.cmd.push(c=>{ if(entered) onCmd(c); });
   listeners.records.push(()=>{ if(entered && state==='ready') renderReady(); });
+  /* 오른쪽 위 순위판: 지금 목표 시간 기준 오차가 작은 순 5명, 아래에 성공·실패 수 */
+  function renderRank(){
+    const t=cfg.target, dec=cfg.decimals;
+    const list=records.filter(r=>Number(r.target)===Number(t));
+    $('rkTitle').textContent='현재 순위 · '+fmtSec(t,dec)+'초';
+    const top=list.slice().sort((a,b)=>Math.abs(a.errorMs)-Math.abs(b.errorMs) || a.at-b.at).slice(0,5);
+    const ol=$('rkList'); ol.textContent='';
+    if(!top.length){ const e=document.createElement('div'); e.className='rkEmpty'; e.textContent='첫 번째 기록의 주인공이 되어 보세요'; ol.append(e); }
+    top.forEach((r,i)=>{ const li=document.createElement('li');
+      const a=document.createElement('span'); a.className='rk'; a.textContent=(i+1)+'위';
+      const b=document.createElement('span'); b.className='nm'; b.textContent=r.name ? r.name : userNo(r)+'번 유저';
+      const c=document.createElement('span'); c.className='er'; c.textContent=fmtErr(r.errorMs||0, r.decimals||dec);
+      li.append(a,b,c); ol.append(li); });
+    const ok=list.filter(r=>r.success).length;
+    const st=$('rkStat'); st.textContent='';
+    const b=document.createElement('b'); b.textContent='성공 '+ok+'명'; const i=document.createElement('i'); i.textContent='실패 '+(list.length-ok)+'명';
+    st.append(b,'  ·  ',i);
+  }
+  listeners.records.push(()=>{ if(entered) renderRank(); });
+  listeners.cfg.push(()=>{ if(entered) renderRank(); });
 
   function showPad(){ $('padTag').textContent = mySeq ? mySeq+'번 패드' : ''; }
   listeners.status.push(showPad);
-  return {enter(){ entered=true; showPad(); toReady(); applyCfg(); requestWake(); }};
+  return {enter(){ entered=true; showPad(); renderRank(); toReady(); applyCfg(); requestWake(); }};
 })();
 
 /* ================= 관리자 화면 ================= */
