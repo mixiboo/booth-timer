@@ -154,6 +154,8 @@ grant execute on function public.booth_reset_all(text, boolean) to anon, authent
 
 -- 이름 남기기 (선택)
 alter table public.booth_records add column if not exists name text;
+-- 난이도 보정으로 패드 화면에 보여준 시간
+alter table public.booth_records add column if not exists display_ms int;
 
 create or replace function public.booth_clean_name(p text) returns text
 language sql immutable set search_path = public as $$
@@ -169,7 +171,7 @@ begin
   if v_exist is not null then return v_exist; end if;
   perform pg_advisory_xact_lock(424242);
   select coalesce(max(no), 0) + 1 into v_no from public.booth_records;
-  insert into public.booth_records (id, no, target, tolerance, decimals, elapsed_ms, raw_ms, error_ms, success, at, name)
+  insert into public.booth_records (id, no, target, tolerance, decimals, elapsed_ms, raw_ms, error_ms, success, at, name, display_ms)
   values (
     p_id, v_no,
     least(greatest((p_rec->>'target')::numeric, 0.1), 600),
@@ -180,7 +182,8 @@ begin
     least(greatest((p_rec->>'errorMs')::int, -36000000), 36000000),
     coalesce((p_rec->>'success')::boolean, false),
     coalesce((p_rec->>'at')::bigint, (extract(epoch from now()) * 1000)::bigint),
-    public.booth_clean_name(p_rec->>'name')
+    public.booth_clean_name(p_rec->>'name'),
+    least(greatest((p_rec->>'displayMs')::int, 0), 36000000)
   );
   return v_no;
 end $$;
