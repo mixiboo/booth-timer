@@ -1,0 +1,142 @@
+-- 10초 맞추기 부스 앱 (booth_ 접두사 표만 사용)
+create table if not exists public.booth_config (
+  id int primary key default 1 check (id = 1),
+  data jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.booth_records (
+  id text primary key,
+  no int not null,
+  target numeric not null,
+  tolerance numeric not null,
+  decimals int not null default 2,
+  elapsed_ms int not null,
+  raw_ms int,
+  error_ms int not null,
+  success boolean not null,
+  at bigint not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists booth_records_at_idx on public.booth_records (at desc);
+create table if not exists public.booth_status (
+  id int primary key default 1 check (id = 1),
+  data jsonb,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.booth_cmd (
+  id int primary key default 1 check (id = 1),
+  data jsonb,
+  updated_at timestamptz not null default now()
+);
+create table if not exists public.booth_secret (
+  id int primary key default 1 check (id = 1),
+  pin text not null
+);
+insert into public.booth_secret (id, pin) values (1, '0000') on conflict (id) do nothing;
+
+alter table public.booth_config  enable row level security;
+alter table public.booth_records enable row level security;
+alter table public.booth_status  enable row level security;
+alter table public.booth_cmd     enable row level security;
+alter table public.booth_secret  enable row level security;
+
+-- 읽기만 공개. 쓰기는 모두 아래 함수로만.
+drop policy if exists booth_config_read on public.booth_config;
+create policy booth_config_read on public.booth_config for select to anon, authenticated using (true);
+drop policy if exists booth_records_read on public.booth_records;
+create policy booth_records_read on public.booth_records for select to anon, authenticated using (true);
+drop policy if exists booth_status_read on public.booth_status;
+create policy booth_status_read on public.booth_status for select to anon, authenticated using (true);
+drop policy if exists booth_cmd_read on public.booth_cmd;
+create policy booth_cmd_read on public.booth_cmd for select to anon, authenticated using (true);
+-- booth_secret: 정책 없음 = 아무도 직접 읽지 못함
+
+create or replace function public.booth_pin_ok(p_pin text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.booth_secret where id = 1 and pin = coalesce(p_pin, ''));
+$$;
+revoke all on function public.booth_pin_ok(text) from public, anon, authenticated;
+
+create or replace function public.booth_check_pin(p_pin text) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.booth_pin_ok(p_pin);
+$$;
+
+create or replace function public.booth_add_record(p_id text, p_rec jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare v_no int; v_exist int;
+begin
+  if p_id !~ '^[a-z0-9]{4,40}$' then raise exception 'bad id'; end if;
+  select no into v_exist from public.booth_records where id = p_id;
+  if v_exist is not null then return v_exist; end if;
+  perform pg_advisory_xact_lock(424242);
+  select coalesce(max(no), 0) + 1 into v_no from public.booth_records;
+  insert into public.booth_records (id, no, target, tolerance, decimals, elapsed_ms, raw_ms, error_ms, success, at)
+  values (
+    p_id, v_no,
+    least(greatest((p_rec->>'target')::numeric, 0.1), 600),
+    least(greatest((p_rec->>'tolerance')::numeric, 0), 5),
+    case when (p_rec->>'decimals')::int = 3 then 3 else 2 end,
+    least(greatest((p_rec->>'elapsedMs')::int, 0), 36000000),
+    least(greatest(coalesce((p_rec->>'rawMs')::int, 0), 0), 36000000),
+    least(greatest((p_rec->>'errorMs')::int, -36000000), 36000000),
+    coalesce((p_rec->>'success')::boolean, false),
+    coalesce((p_rec->>'at')::bigint, (extract(epoch from now()) * 1000)::bigint)
+  );
+  return v_no;
+end $$;
+
+create or replace function public.booth_set_status(p_data jsonb) returns void
+language sql security definer set search_path = public as $$
+  insert into public.booth_status (id, data, updated_at) values (1, p_data, now())
+  on conflict (id) do update set data = excluded.data, updated_at = now();
+$$;
+
+create or replace function public.booth_save_config(p_pin text, p_cfg jsonb, p_new_pin text default null) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.booth_pin_ok(p_pin) then return false; end if;
+  insert into public.booth_config (id, data, updated_at) values (1, p_cfg, now())
+  on conflict (id) do update set data = excluded.data, updated_at = now();
+  if p_new_pin is not null and p_new_pin ~ '^[0-9]{4,8}$' then
+    update public.booth_secret set pin = p_new_pin where id = 1;
+  end if;
+  return true;
+end $$;
+
+create or replace function public.booth_send_cmd(p_pin text, p_cmd jsonb) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.booth_pin_ok(p_pin) then return false; end if;
+  insert into public.booth_cmd (id, data, updated_at) values (1, p_cmd, now())
+  on conflict (id) do update set data = excluded.data, updated_at = now();
+  return true;
+end $$;
+
+create or replace function public.booth_delete_record(p_pin text, p_id text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.booth_pin_ok(p_pin) then return false; end if;
+  delete from public.booth_records where id = p_id;
+  return true;
+end $$;
+
+create or replace function public.booth_clear_records(p_pin text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.booth_pin_ok(p_pin) then raise exception 'bad pin'; end if;
+  delete from public.booth_records where true;
+  return true;
+end $$;
+
+grant execute on function public.booth_check_pin(text), public.booth_add_record(text, jsonb), public.booth_set_status(jsonb),
+  public.booth_save_config(text, jsonb, text), public.booth_send_cmd(text, jsonb), public.booth_delete_record(text, text),
+  public.booth_clear_records(text) to anon, authenticated;
+
+-- 실시간 알림
+do $$ begin
+  begin alter publication supabase_realtime add table public.booth_config;  exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.booth_records; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.booth_status;  exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.booth_cmd;     exception when duplicate_object then null; end;
+end $$;
