@@ -8,7 +8,7 @@
 <meta name="claude:search" content="부스에서 쓰는 시간 맞추기 게임 앱이에요. 체험 화면에서는 큰 스톱워치 숫자를 보며 목표 시간에 맞춰 정지 버튼을 누르고, 관리자 화면에서는 기록, 성공 확률, 목표 시간과 허용 오차 설정을 관리해요. 밝은 회색 바탕에 청록색 숫자와 빨간 정지 버튼으로 된 스톱워치 스타일이에요.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@700;800&family=Noto+Sans+KR:wght@400;500;700;900&family=Black+Han+Sans&family=Chakra+Petch:wght@700&family=Do+Hyeon&family=Barlow+Condensed:wght@800&family=Jua&family=Rubik:wght@900&family=Inter+Tight:wght@900&display=swap">
 <style>
 :root{
   --bg:#eef1f3; --ink:#22484c; --text:#1d1d1f; --muted:#5d6b70; --line:#d9dee2;
@@ -80,7 +80,7 @@ input,select{font-family:inherit}
 /* 꽃가루 */
 .confetti{position:fixed;top:-20px;width:10px;height:14px;border-radius:2px;z-index:40;pointer-events:none}
 /* 존재감 버튼 반짝이는 글자 */
-#nameChip .shim{background:linear-gradient(100deg,var(--teal) 35%,#6cc3b6 50%,var(--teal) 65%) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer 2.2s linear infinite}
+#nameChip .shim{background:linear-gradient(100deg,var(--teal) 35%,color-mix(in srgb,var(--teal) 55%,#fff) 50%,var(--teal) 65%) 0 0/250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer 2.2s linear infinite}
 #nameChip.done .shim{animation:none;background:none;color:var(--muted)}
 @keyframes shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
 /* 진행 중 안내 */
@@ -105,7 +105,7 @@ details.offPads summary{cursor:pointer;font-weight:700;color:var(--muted);font-s
 .dev .dWho{color:var(--muted);font-size:15px}
 .dev .dTime{font-size:30px;font-weight:800;color:var(--teal);grid-row:span 2;text-align:right}
 .dev .dState{font-size:14px;font-weight:700;color:var(--teal)}
-#rankBox{position:absolute;top:14px;right:16px;width:clamp(210px,22vw,280px);background:rgba(255,255,255,.88);border:1px solid var(--line);border-radius:16px;padding:10px 14px;font-size:15px;color:var(--text);z-index:2;pointer-events:none}
+#rankBox{position:absolute;top:14px;right:16px;width:clamp(210px,22vw,280px);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px 14px;font-size:15px;color:var(--text);z-index:2;pointer-events:none}
 #rankBox .rkTitle{font-weight:800;color:var(--teal);font-size:14px;margin-bottom:4px}
 #rankBox ol{list-style:none;margin:0;padding:0}
 #rankBox li{display:grid;grid-template-columns:30px 1fr auto;gap:6px;padding:3px 0;align-items:center}
@@ -124,7 +124,7 @@ details.offPads summary{cursor:pointer;font-weight:700;color:var(--muted);font-s
 #nameInput{letter-spacing:0;font-size:26px}
 /* 시작 전 시상대 */
 #podium{display:flex;align-items:flex-end;justify-content:center;gap:clamp(12px,2vw,24px);margin-bottom:clamp(4px,2vh,18px);padding-top:16px}
-.pod{background:#fff;border:1px solid var(--line);border-radius:22px;padding:14px 14px 16px;width:clamp(128px,14vw,176px);display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 10px 28px rgba(34,72,76,.10);animation:podIn .5s cubic-bezier(.2,1.4,.4,1) both}
+.pod{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:14px 14px 16px;width:clamp(128px,14vw,176px);display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 10px 28px rgba(34,72,76,.10);animation:podIn .5s cubic-bezier(.2,1.4,.4,1) both}
 .pod.p1{--r:0deg;--y:-16px;border:2px solid #f0d68a;padding-top:18px;animation-delay:.05s}
 .pod.p2{--r:-5deg;--y:0px;animation-delay:.15s}
 .pod.p3{--r:5deg;--y:0px;animation-delay:.25s}
@@ -171,6 +171,67 @@ details.offPads summary{cursor:pointer;font-weight:700;color:var(--muted);font-s
 .modal .row{display:flex;gap:10px}
 .modal .row button{flex:1;height:54px;border-radius:14px;border:none;font-size:18px;font-weight:700}
 .err{color:var(--red);font-size:15px;min-height:20px}
+
+/* ---------- 테마 (관리자 설정에서 모든 기기에 한꺼번에 적용) ---------- */
+#playerScreen{background:var(--bg);color:var(--text)}
+html[data-skin] input,html[data-skin] select,html[data-skin] textarea{color:#1d1d1f;background:#fff}
+.modal,.modal h2{color:#1d1d1f}
+/* 2. 아케이드 나이트 */
+html[data-skin=arcade]{--teal:#d81b6c;--red:#d81b6c;--ink:#3b1866;--green:#13804f}
+html[data-skin=arcade] #adminNav{background:#24113a}
+html[data-skin=arcade] #playerScreen{--bg:#24113a;--ink:#ffe24a;--text:#fdf3ff;--muted:#c9b2ea;--line:#4b2a78;--gray:#4b2a78;--red:#ff3d8b;--teal:#ff3d8b;--green:#41f0a0;--card:#34195a;background-image:radial-gradient(circle at 20% 10%,#3a1a5e 0,transparent 40%),radial-gradient(circle at 85% 90%,#40145a 0,transparent 45%)}
+html[data-skin=arcade] #playerScreen .pill{border-radius:18px;box-shadow:0 8px 0 rgba(0,0,0,.35)}
+html[data-skin=arcade] #playerScreen .pill.gray{color:#fdf3ff}
+html[data-skin=arcade] #playerScreen .targetBig,html[data-skin=arcade] #resultBadge,html[data-skin=arcade] #lockMsg{font-family:'Black Han Sans','Noto Sans KR',sans-serif;font-weight:400}
+html[data-skin=arcade] #playerScreen .num,html[data-skin=arcade] #clock{font-family:'Chakra Petch',Manrope,sans-serif;font-weight:700}
+html[data-skin=arcade] #clock{text-shadow:0 0 30px rgba(255,226,74,.35)}
+html[data-skin=arcade] .pod{border-radius:14px;border:2px solid var(--line)}
+html[data-skin=arcade] .pod.p1{border-color:#ffe24a}
+html[data-skin=arcade] #nameChip{background:transparent}
+/* 3. 운동회 트랙 */
+html[data-skin=track]{--teal:#c8462f;--ink:#a83722;--red:#1d3fbf}
+html[data-skin=track] #adminNav{background:#8f2c1b}
+html[data-skin=track] #playerScreen{--bg:#c8462f;--ink:#fff;--text:#fff;--muted:#ffe2da;--line:#e9b7a8;--gray:#a83722;--red:#1d3fbf;--teal:#fff;--green:#fff;--card:#fff7ef;background-image:repeating-linear-gradient(180deg,transparent 0 118px,rgba(255,255,255,.5) 118px 122px)}
+html[data-skin=track] #playerScreen .pill{border-radius:16px}
+html[data-skin=track] #playerScreen .pill.teal{color:#c8462f}
+html[data-skin=track] #playerScreen .pill.gray{color:#fff}
+html[data-skin=track] #playerScreen .targetBig,html[data-skin=track] #resultBadge,html[data-skin=track] #lockMsg{font-family:'Do Hyeon','Noto Sans KR',sans-serif;font-weight:400}
+html[data-skin=track] #playerScreen .num,html[data-skin=track] #clock{font-family:'Barlow Condensed',Manrope,sans-serif;font-weight:800}
+html[data-skin=track] #resultBadge.no{color:#ffe24a}
+html[data-skin=track] .pod,html[data-skin=track] #rankBox{--ink:#2a1410;--text:#2a1410;--muted:#a83722;--teal:#c8462f;--line:#ecc9bd;--green:#1f8a52;--red:#1d3fbf;border-radius:12px}
+html[data-skin=track] #rankBox .rk,html[data-skin=track] .pod .pe{color:#c8462f}
+html[data-skin=track] #nameChip{background:transparent;border-color:#fff;color:#fff}
+html[data-skin=track] #nameChip .shim{background:none;color:#fff;animation:none}
+/* 4. 코믹 팝 */
+html[data-skin=comic]{--teal:#2f5eff;--ink:#141414;--red:#ff4b3e}
+html[data-skin=comic] #adminNav{background:#141414}
+html[data-skin=comic] #playerScreen{--bg:#ffd23f;--ink:#141414;--text:#141414;--muted:#4d3f0e;--line:#141414;--gray:#fff;--red:#ff4b3e;--teal:#2f5eff;--green:#2f5eff;--card:#fff;font-family:'Jua','Noto Sans KR',sans-serif;background-image:radial-gradient(rgba(0,0,0,.12) 1.6px,transparent 1.7px);background-size:18px 18px}
+html[data-skin=comic] #playerScreen .pill{border-radius:20px;border:4px solid #141414;box-shadow:6px 6px 0 #141414}
+html[data-skin=comic] #playerScreen .num,html[data-skin=comic] #clock{font-family:Rubik,Manrope,sans-serif;font-weight:900}
+html[data-skin=comic] .pod,html[data-skin=comic] #rankBox{border:3px solid #141414;box-shadow:5px 5px 0 #141414;border-radius:18px}
+html[data-skin=comic] .pod.p1{background:#fff3b0}
+html[data-skin=comic] #resultBadge{-webkit-text-stroke:3px #141414;paint-order:stroke fill}
+html[data-skin=comic] .card{border:2px solid #141414;box-shadow:4px 4px 0 #141414}
+/* 5. 스위스 포스터 */
+html[data-skin=swiss]{--teal:#111;--ink:#111;--red:#ff5a1f;--green:#111}
+html[data-skin=swiss] #adminNav{background:#111}
+html[data-skin=swiss] #playerScreen{--bg:#fff;--ink:#111;--text:#111;--muted:#666;--line:#111;--gray:#f1f1ef;--red:#ff5a1f;--teal:#111;--green:#111;--card:#fff}
+html[data-skin=swiss] #playerScreen .pill,html[data-skin=swiss] .btn,html[data-skin=swiss] .card,html[data-skin=swiss] #nameChip{border-radius:0}
+html[data-skin=swiss] #playerScreen .num,html[data-skin=swiss] #clock{font-family:'Inter Tight',Manrope,sans-serif;font-weight:900;letter-spacing:-.03em}
+html[data-skin=swiss] .targetBig,html[data-skin=swiss] #resultBadge{font-weight:900;letter-spacing:-.02em}
+html[data-skin=swiss] .pod{border:0;border-top:6px solid #111;border-radius:0;box-shadow:none;background:transparent}
+html[data-skin=swiss] .pod.p1{border-top-color:#ff5a1f}
+html[data-skin=swiss] .pod .ava{border-radius:0}
+html[data-skin=swiss] #rankBox{border:0;border-top:4px solid #111;border-radius:0}
+/* 테마 고르기 창 */
+.thGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.thCard{border:3px solid transparent;border-radius:16px;padding:0;overflow:hidden;background:#fff;text-align:left;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+.thCard.on{border-color:#1d1d1f}
+.thCard .tp{height:96px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.thCard .tc{font-size:30px;line-height:1}
+.thCard .tb{display:flex;gap:6px}.thCard .tb i{display:block;width:44px;height:14px;border-radius:7px}
+.thCard .tn{padding:8px 10px;font-weight:800;font-size:15px;color:#1d1d1f}
+.thCard .tn small{display:block;font-weight:400;color:#5d6b70;font-size:12px}
 
 /* ---------- 관리자 ---------- */
 #adminScreen{flex-direction:row;flex-wrap:wrap;overflow:auto}
@@ -350,6 +411,10 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
           <label class="check" style="font-weight:500">직접 입력 <input type="number" id="sTarget" min="1" max="600" step="0.01" style="width:140px;height:50px;border-radius:12px;border:2px solid var(--line);padding:0 12px;font-size:18px"> 초</label>
         </div>
         <div class="setGroup">
+          <div class="gTitle">테마</div>
+          <div class="btnRow" style="align-items:center"><span id="themeNow" style="font-weight:700"></span><button class="btn" type="button" id="themeBtn">모든 기기 테마 변경</button></div>
+        </div>
+        <div class="setGroup">
           <div class="gTitle">성공 기준</div>
           <div class="formGrid">
             <label class="field">허용 오차 (±초)<input type="number" id="sTol" min="0" max="5" step="0.01"></label>
@@ -414,6 +479,16 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
 </div>
 
 <!-- 비밀번호 모달 -->
+<div id="themeModal" class="modalBack hidden">
+  <div class="modal" style="width:min(820px,94vw)">
+    <h2>모든 기기 테마 바꾸기</h2>
+    <div class="hint" style="font-size:15px">고른 테마는 모든 패드와 관리자 화면에 함께 적용돼요.</div>
+    <div class="thGrid" id="thGrid"></div>
+    <div id="thAsk" class="hint" style="font-size:17px;color:#1d1d1f;font-weight:700"></div>
+    <div class="err" id="thErr"></div>
+    <div class="row"><button id="thCancel" style="background:var(--gray)">취소</button><button id="thOk" style="background:#1d1d1f;color:#fff">이 테마로 결정</button></div>
+  </div>
+</div>
 <div id="photoModal" class="modalBack hidden">
   <div class="modal" style="width:min(460px,92vw);align-items:center;text-align:center">
     <div id="phOffer" class="phPanel">
@@ -470,9 +545,16 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
 'use strict';
 
 /* ================= 공통 ================= */
-const DEFAULTS = {target:10, tolerance:0.1, decimals:2, bgm:true, volume:0.7, showNumbers:true, locked:false, offset:0, difficulty:'hard', hide3:false, reverse:false};
+const DEFAULTS = {target:10, tolerance:0.1, decimals:2, bgm:true, volume:0.7, showNumbers:true, locked:false, offset:0, difficulty:'hard', hide3:false, reverse:false, theme:'light'};
 const SNAP_MS = {easy:100, normal:50, hard:0};
 const DIFF_LBL = {easy:'쉬움', normal:'보통', hard:'어려움'};
+const THEMES = [
+  {id:'light', name:'1. 스톱워치 라이트', note:'밝은 회색 · 청록 · 빨강', bg:'#eef1f3', ink:'#22484c', a:'#22484c', b:'#e8211a', font:'Manrope'},
+  {id:'arcade', name:'2. 아케이드 나이트', note:'짙은 보라 · 노랑 · 분홍', bg:'#24113a', ink:'#ffe24a', a:'#ff3d8b', b:'#4b2a78', font:'Chakra Petch'},
+  {id:'track', name:'3. 운동회 트랙', note:'트랙 빨강 · 흰 레인 · 파랑', bg:'#c8462f', ink:'#ffffff', a:'#ffffff', b:'#1d3fbf', font:'Barlow Condensed'},
+  {id:'comic', name:'4. 코믹 팝', note:'노랑 점무늬 · 굵은 테두리', bg:'#ffd23f', ink:'#141414', a:'#2f5eff', b:'#ff4b3e', font:'Rubik'},
+  {id:'swiss', name:'5. 스위스 포스터', note:'흰 바탕 · 검정 · 주황', bg:'#ffffff', ink:'#111111', a:'#111111', b:'#ff5a1f', font:'Inter Tight'}];
+function applySkin(){ const t=cfg.theme||'light'; if(t==='light') delete document.documentElement.dataset.skin; else document.documentElement.dataset.skin=t; }
 const PRESETS = [4,7,10,14];
 let cfg = Object.assign({}, DEFAULTS);
 let cfgLoaded = false;
@@ -501,6 +583,7 @@ function sanitizeCfg(d){
   c.volume = Math.min(1, Math.max(0, Number(c.volume)));
   if(!isFinite(c.volume)) c.volume = DEFAULTS.volume;
   c.offset = Math.min(1, Math.max(-1, Number(c.offset)||0));
+  if(!THEMES.some(t=>t.id===c.theme)) c.theme='light';
   if(!(c.difficulty in SNAP_MS)) c.difficulty='hard'; c.hide3=!!c.hide3; c.reverse=!!c.reverse;
   c.bgm=!!c.bgm; c.showNumbers=!!c.showNumbers; c.locked=!!c.locked;
   return c;
@@ -602,6 +685,7 @@ async function initDb(){
   setInterval(()=>{ flushPending(); }, 15000);
 }
 const cached = LS.get('cfgCache', null); if(cached) cfg = sanitizeCfg(cached);
+applySkin(); listeners.cfg.push(applySkin);
 
 /* 저장 실패한 기록은 이 기기에 보관했다가 다시 올려요 */
 let flushing=false;
@@ -1300,11 +1384,40 @@ const Admin = (function(){
   };
   $('cmdLock').onclick=()=>saveCfg({locked:!cfg.locked}, cfg.locked?'잠금을 풀었어요':'체험 화면을 잠갔어요');
 
+  /* 모든 기기 테마 바꾸기 */
+  let thPick=null;
+  function renderThemes(){
+    const g=$('thGrid'); g.textContent='';
+    THEMES.forEach(t=>{
+      const b=document.createElement('button'); b.type='button'; b.className='thCard'+(thPick===t.id?' on':'');
+      const pv=document.createElement('div'); pv.className='tp'; pv.style.background=t.bg;
+      const c=document.createElement('div'); c.className='tc'; c.style.color=t.ink; c.style.fontFamily="'"+t.font+"',Manrope,sans-serif"; c.style.fontWeight='900'; c.textContent='00:09.98';
+      const bar=document.createElement('div'); bar.className='tb'; const i1=document.createElement('i'); i1.style.background=t.a; const i2=document.createElement('i'); i2.style.background=t.b; bar.append(i1,i2);
+      pv.append(c,bar);
+      const n=document.createElement('div'); n.className='tn'; n.textContent=t.name+(cfg.theme===t.id?' (지금)':''); const sm=document.createElement('small'); sm.textContent=t.note; n.append(sm);
+      b.append(pv,n); b.onclick=()=>{ thPick=t.id; renderThemes(); };
+      g.append(b);
+    });
+    const t=THEMES.find(x=>x.id===thPick);
+    $('thAsk').textContent = t ? '"'+t.name.replace(/^\d\. /,'')+'" 테마로 결정할까요?' : '미리보기를 눌러 테마를 고르세요.';
+    $('thOk').disabled = !t || thPick===cfg.theme; $('thOk').style.opacity = $('thOk').disabled ? '.4' : '1';
+  }
+  function showThemeNow(){ const t=THEMES.find(x=>x.id===cfg.theme); $('themeNow').textContent='지금 테마: '+(t?t.name:''); }
+  $('themeBtn').onclick=()=>{ thPick=cfg.theme; $('thErr').textContent=''; renderThemes(); $('themeModal').classList.remove('hidden'); };
+  $('thCancel').onclick=()=>$('themeModal').classList.add('hidden');
+  $('thOk').onclick=async()=>{
+    if(!thPick || thPick===cfg.theme) return;
+    $('thErr').textContent='적용하는 중…';
+    if(await saveCfg({theme:thPick}, '모든 기기에 테마를 바꿨어요')){ $('themeModal').classList.add('hidden'); showThemeNow(); }
+    else $('thErr').textContent='바꾸지 못했어요. 다시 눌러 주세요';
+  };
+  listeners.cfg.push(()=>{ if(entered) showThemeNow(); });
+
   /* 설정 폼 */
   function fillForm(){
     $('sTarget').value=cfg.target; $('sTol').value=cfg.tolerance; $('sDec').value=String(cfg.decimals);
     $('sVol').value=Math.round(cfg.volume*100); $('volLbl').textContent=Math.round(cfg.volume*100)+'%';
-    $('sDiff').value=cfg.difficulty; renderDiff(); $('sPin').value=''; $('sBgm').checked=cfg.bgm; $('sHide3').checked=cfg.hide3; $('sReverse').checked=cfg.reverse;
+    $('sDiff').value=cfg.difficulty; renderDiff(); showThemeNow(); $('sPin').value=''; $('sBgm').checked=cfg.bgm; $('sHide3').checked=cfg.hide3; $('sReverse').checked=cfg.reverse;
     renderChips(); updateRangeHint(); formDirty=false;
   }
   function renderChips(){
