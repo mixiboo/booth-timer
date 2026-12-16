@@ -199,47 +199,44 @@ end $$;
 revoke execute on function public.booth_clean_name(text) from public, anon, authenticated;
 grant execute on function public.booth_set_name(text, text) to anon, authenticated;
 
--- 여러 체험 기기 상태
+-- 여러 체험 기기 상태 (기기 목록 비우기는 숨김 처리, 다시 접속하면 새 번호)
 create table if not exists public.booth_devices (
   id text primary key check (id ~ '^[a-z0-9]{4,40}$'),
   seq int not null,
+  hidden boolean not null default false,
   data jsonb,
   updated_at timestamptz not null default now()
 );
 alter table public.booth_devices enable row level security;
-drop policy if exists booth_devices_read on public.booth_devices;
 create policy booth_devices_read on public.booth_devices for select to anon, authenticated using (true);
 
 create or replace function public.booth_set_device_status(p_dev text, p_data jsonb) returns int
 language plpgsql security definer set search_path = public as $$
-declare v_seq int;
+declare v_seq int; v_next int;
 begin
   if p_dev !~ '^[a-z0-9]{4,40}$' then raise exception 'bad device'; end if;
   if pg_column_size(p_data) > 4000 then raise exception 'too big'; end if;
-  update public.booth_devices set data = p_data, updated_at = now() where id = p_dev returning seq into v_seq;
-  if v_seq is not null then return v_seq; end if;
   perform pg_advisory_xact_lock(424243);
-  if (select count(*) from public.booth_devices) >= 50 then
-    delete from public.booth_devices where id = (select id from public.booth_devices order by updated_at asc limit 1);
-  end if;
-  select coalesce(max(seq), 0) + 1 into v_seq from public.booth_devices;
-  insert into public.booth_devices (id, seq, data) values (p_dev, v_seq, p_data);
-  return v_seq;
+  select coalesce(max(seq), 0) + 1 into v_next from public.booth_devices where not hidden;
+  update public.booth_devices
+     set data = p_data, updated_at = now(),
+         seq = case when hidden then v_next else seq end, hidden = false
+   where id = p_dev returning seq into v_seq;
+  if v_seq is not null then return v_seq; end if;
+  if (select count(*) from public.booth_devices) >= 200 then raise exception 'too many devices'; end if;
+  insert into public.booth_devices (id, seq, data) values (p_dev, v_next, p_data);
+  return v_next;
 end $$;
 
 create or replace function public.booth_clear_devices(p_pin text) returns boolean
 language plpgsql security definer set search_path = public as $$
 begin
   if not public.booth_pin_ok(p_pin) then return false; end if;
-  delete from public.booth_devices where true;
+  update public.booth_devices set hidden = true, data = null, updated_at = now() where not hidden;
   return true;
 end $$;
 
 grant execute on function public.booth_set_device_status(text, jsonb), public.booth_clear_devices(text) to anon, authenticated;
-
-do $$ begin
-  begin alter publication supabase_realtime add table public.booth_devices; exception when duplicate_object then null; end;
-end $$;
 
 -- 실시간 알림
 do $$ begin
@@ -247,4 +244,5 @@ do $$ begin
   begin alter publication supabase_realtime add table public.booth_records; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.booth_status;  exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.booth_cmd;     exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.booth_devices; exception when duplicate_object then null; end;
 end $$;

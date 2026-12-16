@@ -411,7 +411,7 @@ async function loadAll(){
   const [c, r, st, cm] = await Promise.all([
     sb.from('booth_config').select('data').eq('id',1).maybeSingle(),
     sb.from('booth_records').select('*').order('at',{ascending:false}).limit(1000),
-    sb.from('booth_devices').select('*'),
+    sb.from('booth_devices').select('*').eq('hidden', false),
     sb.from('booth_cmd').select('data').eq('id',1).maybeSingle()
   ]);
   if(c.error || r.error) throw (c.error||r.error);
@@ -432,6 +432,7 @@ async function initDb(){
       const rec=rowToRec(p.new); records = records.filter(x=>x.id!==rec.id); records.push(rec); emitRecords(); })
     .on('postgres_changes',{event:'*',schema:'public',table:'booth_devices'},p=>{
       if(p.eventType==='DELETE'){ const id=p.old && p.old.id; if(id) delete devices[id]; else devices={}; }
+      else if(p.new && p.new.id && p.new.hidden){ delete devices[p.new.id]; }
       else if(p.new && p.new.id){ const old=devices[p.new.id]; const d=p.new; d._seen=Date.now();
         const sd=d.data||{}; d._runT0 = (sd.state==='run') ? ((old && old._runT0 && old.data && old.data.startedAt===sd.startedAt) ? old._runT0 : Date.now()) : 0;
         devices[d.id]=d; }
