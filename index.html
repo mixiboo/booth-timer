@@ -255,6 +255,12 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
           <button class="btn" id="previewBgm">BGM 미리 듣기</button>
         </div>
       </div>
+      <div class="card" style="display:flex;flex-direction:column;gap:14px;margin-top:20px;border-color:#f3b4b0">
+        <div class="cardTitle"><span>데이터 전체 초기화</span></div>
+        <div class="hint">모든 기록을 지우고, 유저 번호를 1번부터 다시 매기고, 타이머 설정을 처음 값(10초, ±0.10초)으로 되돌려요. 체험 탭도 처음 화면으로 돌아가요. 되돌릴 수 없으니 필요하면 먼저 CSV로 내보내 주세요.</div>
+        <label class="check"><input type="checkbox" id="wipePin"> 관리자 비밀번호도 0000으로 되돌리기</label>
+        <div class="btnRow"><button class="btn danger" id="wipeBtn" style="height:56px;font-size:18px;padding:0 28px">데이터 전체 초기화</button></div>
+      </div>
     </section>
 
     <!-- 통계 -->
@@ -607,6 +613,7 @@ const Player = (function(){
     else if(c.id===lastCmdId) return;
     lastCmdId=c.id;
     if(c.type==='reset'){ cancel(); }
+    if(c.type==='wipe'){ LS.set('pending', []); records=[]; localNo=0; emitRecords(); cancel(); }
   }
   /* 빈 화면을 연달아 5번 누르면 비밀번호를 묻고 관리자 화면으로 바꿔요 (도전 중에는 동작하지 않아요) */
   let taps=[];
@@ -827,6 +834,22 @@ const Admin = (function(){
     const res = await adminRpc('booth_clear_records',{});
     if(res.error){ toast('지우지 못했어요'); return; }
     records=[]; localNo=0; emitRecords(); toast('기록을 모두 지웠어요');
+  };
+  let wipeArmed=0;
+  $('wipeBtn').onclick=async()=>{
+    const btn=$('wipeBtn');
+    if(Date.now()-wipeArmed>4000){ wipeArmed=Date.now(); btn.textContent='한 번 더 누르면 초기화해요'; setTimeout(()=>{ if(Date.now()-wipeArmed>=4000) btn.textContent='데이터 전체 초기화'; },4100); return; }
+    wipeArmed=0; btn.textContent='데이터 전체 초기화';
+    if(!(await askPin('전체 초기화하려면 비밀번호를 입력하세요'))) return;
+    const resetPin=$('wipePin').checked;
+    const res = await adminRpc('booth_reset_all',{p_reset_pin:resetPin});
+    if(res.error || !res.data){ toast('초기화하지 못했어요'); return; }
+    if(resetPin) adminPin='0000';
+    LS.set('pending', []); records=[]; localNo=0;
+    cfg = sanitizeCfg({}); LS.set('cfgCache', cfg);
+    $('wipePin').checked=false; formDirty=false;
+    listeners.cfg.forEach(f=>f()); emitRecords(); fillForm();
+    toast(resetPin ? '모두 초기화했어요. 비밀번호는 0000이에요' : '모두 초기화했어요');
   };
 
   listeners.cfg.push(()=>{ if(!entered) return; if(tab==='settings' && !formDirty) fillForm(); renderAll(); });

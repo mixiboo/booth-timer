@@ -133,6 +133,25 @@ grant execute on function public.booth_check_pin(text), public.booth_add_record(
   public.booth_save_config(text, jsonb, text), public.booth_send_cmd(text, jsonb), public.booth_delete_record(text, text),
   public.booth_clear_records(text) to anon, authenticated;
 
+-- 데이터 전체 초기화: 기록 삭제, 설정 처음 값, 체험 탭 초기화 신호, (선택) 비밀번호 0000
+create or replace function public.booth_reset_all(p_pin text, p_reset_pin boolean default false) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.booth_pin_ok(p_pin) then return false; end if;
+  delete from public.booth_records where true;
+  insert into public.booth_config (id, data, updated_at) values (1, '{}'::jsonb, now())
+  on conflict (id) do update set data = '{}'::jsonb, updated_at = now();
+  insert into public.booth_status (id, data, updated_at) values (1, null, now())
+  on conflict (id) do update set data = null, updated_at = now();
+  insert into public.booth_cmd (id, data, updated_at)
+  values (1, jsonb_build_object('type','wipe','id',md5(random()::text || clock_timestamp()::text),'at',(extract(epoch from now())*1000)::bigint), now())
+  on conflict (id) do update set data = excluded.data, updated_at = now();
+  if p_reset_pin then update public.booth_secret set pin = '0000' where id = 1; end if;
+  return true;
+end $$;
+
+grant execute on function public.booth_reset_all(text, boolean) to anon, authenticated;
+
 -- 실시간 알림
 do $$ begin
   begin alter publication supabase_realtime add table public.booth_config;  exception when duplicate_object then null; end;
