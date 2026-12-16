@@ -152,6 +152,53 @@ end $$;
 
 grant execute on function public.booth_reset_all(text, boolean) to anon, authenticated;
 
+-- 이름 남기기 (선택)
+alter table public.booth_records add column if not exists name text;
+
+create or replace function public.booth_clean_name(p text) returns text
+language sql immutable set search_path = public as $$
+  select nullif(left(btrim(regexp_replace(coalesce(p,''), '[[:cntrl:]]', '', 'g')), 12), '');
+$$;
+
+create or replace function public.booth_add_record(p_id text, p_rec jsonb) returns int
+language plpgsql security definer set search_path = public as $$
+declare v_no int; v_exist int;
+begin
+  if p_id !~ '^[a-z0-9]{4,40}$' then raise exception 'bad id'; end if;
+  select no into v_exist from public.booth_records where id = p_id;
+  if v_exist is not null then return v_exist; end if;
+  perform pg_advisory_xact_lock(424242);
+  select coalesce(max(no), 0) + 1 into v_no from public.booth_records;
+  insert into public.booth_records (id, no, target, tolerance, decimals, elapsed_ms, raw_ms, error_ms, success, at, name)
+  values (
+    p_id, v_no,
+    least(greatest((p_rec->>'target')::numeric, 0.1), 600),
+    least(greatest((p_rec->>'tolerance')::numeric, 0), 5),
+    case when (p_rec->>'decimals')::int = 3 then 3 else 2 end,
+    least(greatest((p_rec->>'elapsedMs')::int, 0), 36000000),
+    least(greatest(coalesce((p_rec->>'rawMs')::int, 0), 0), 36000000),
+    least(greatest((p_rec->>'errorMs')::int, -36000000), 36000000),
+    coalesce((p_rec->>'success')::boolean, false),
+    coalesce((p_rec->>'at')::bigint, (extract(epoch from now()) * 1000)::bigint),
+    public.booth_clean_name(p_rec->>'name')
+  );
+  return v_no;
+end $$;
+
+-- 기록을 만든 뒤 10분 안에만 이름을 남기거나 고칠 수 있어요
+create or replace function public.booth_set_name(p_id text, p_name text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v text := public.booth_clean_name(p_name);
+begin
+  if v is null then return false; end if;
+  update public.booth_records set name = v
+   where id = p_id and created_at > now() - interval '10 minutes';
+  return found;
+end $$;
+
+revoke execute on function public.booth_clean_name(text) from public, anon, authenticated;
+grant execute on function public.booth_set_name(text, text) to anon, authenticated;
+
 -- 실시간 알림
 do $$ begin
   begin alter publication supabase_realtime add table public.booth_config;  exception when duplicate_object then null; end;
