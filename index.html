@@ -39,7 +39,7 @@ input,select{font-family:inherit}
 #modeAdmin{background:var(--card);color:var(--ink);border:2px solid var(--line)}
 
 /* ---------- 체험 화면 ---------- */
-#playerScreen{padding:28px 48px 44px;align-items:center;user-select:none;-webkit-user-select:none}
+#playerScreen{position:relative;padding:28px 48px 44px;align-items:center;user-select:none;-webkit-user-select:none}
 .pTop{width:100%;display:flex;justify-content:space-between;align-items:center;min-height:36px;font-size:20px;color:var(--muted);font-weight:500}
 .pMid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;width:100%}
 .pBottom{width:100%;display:flex;justify-content:center;gap:clamp(16px,3vw,40px)}
@@ -58,6 +58,16 @@ input,select{font-family:inherit}
 #resultBadge.no{color:var(--red)}
 #resultDetail{font-size:clamp(20px,2.4vw,30px);color:var(--muted);text-align:center;line-height:1.5}
 #resultDetail strong{color:var(--ink)}
+#devList{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow:auto}
+.dev{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px 14px;border:1px solid var(--line);border-radius:14px;padding:12px 16px;background:#fff}
+.dev.off{opacity:.45}
+.dev .dName{font-weight:800;font-size:18px;color:var(--ink);display:flex;align-items:center;gap:8px}
+.dev .dot{width:10px;height:10px;border-radius:50%;background:var(--green)}
+.dev.off .dot{background:#b9c0c4}
+.dev .dWho{color:var(--muted);font-size:15px}
+.dev .dTime{font-size:30px;font-weight:800;color:var(--teal);grid-row:span 2;text-align:right}
+.dev .dState{font-size:14px;font-weight:700;color:var(--teal)}
+#padTag{position:absolute;top:10px;left:14px;font-size:14px;color:var(--muted);font-weight:600}
 #nameChip{border:2px solid var(--teal);background:#fff;color:var(--teal);border-radius:999px;height:56px;padding:0 26px;font-size:clamp(18px,2vw,22px);font-weight:800;animation:chipPop .5s cubic-bezier(.2,1.6,.4,1) both, chipGlow 1.6s ease-in-out .5s infinite}
 #nameChip.done{animation:none;border-color:var(--line);color:var(--muted);font-weight:600}
 @keyframes chipPop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
@@ -141,6 +151,7 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
 
 <!-- 체험 화면 -->
 <div id="playerScreen" class="screen hidden">
+  <div id="padTag"></div>
 
   <!-- 준비 -->
   <div id="pReady" class="pMid">
@@ -201,12 +212,12 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
       </div>
       <div class="two" style="margin-top:16px">
         <div class="card">
-          <div class="cardTitle"><span>체험 탭 상태</span><span class="hint" id="liveState">신호 없음</span></div>
-          <div class="hint" id="liveWho">&nbsp;</div>
-          <div class="liveTime num" id="liveTime">--:--.--</div>
+          <div class="cardTitle"><span>접속한 체험 기기</span><span class="hint" id="devCount">0대</span></div>
+          <div id="devList"></div>
           <div class="btnRow" style="margin-top:12px">
-            <button class="btn" id="cmdReset">처음 화면으로 보내기</button>
-            <button class="btn" id="cmdLock">화면 잠금</button>
+            <button class="btn" id="cmdReset">모든 기기 처음 화면으로</button>
+            <button class="btn" id="cmdLock">모든 기기 화면 잠금</button>
+            <button class="btn" id="devClear">기기 목록 비우기</button>
           </div>
           <div class="cardTitle" style="margin-top:18px"><span>빠른 목표 변경</span></div>
           <div class="chips" id="quickTargets"></div>
@@ -367,7 +378,11 @@ function nextNo(){
 /* ================= Supabase 연결 ================= */
 const SUPABASE_URL = 'https://speibabeuzzysgrpbciy.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_xAC3CqIB5oKaHZKOdeybEQ_4qRDG3wF';
-const listeners = {cfg:[], records:[], status:[], cmd:[]};
+const listeners = {cfg:[], records:[], status:[], cmd:[], devices:[]};
+let devices = {};
+function emitDevices(){ listeners.devices.forEach(f=>f()); }
+const DEVICE_ID = (()=>{ let d=LS.get('deviceId',null); if(!d || !/^[a-z0-9]{4,40}$/.test(d)){ d='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); LS.set('deviceId',d); } return d; })();
+let mySeq = LS.get('deviceSeq', null);
 let records = [];
 let connState = 'wait';
 let sb = null;
@@ -383,14 +398,14 @@ async function loadAll(){
   const [c, r, st, cm] = await Promise.all([
     sb.from('booth_config').select('data').eq('id',1).maybeSingle(),
     sb.from('booth_records').select('*').order('at',{ascending:false}).limit(1000),
-    sb.from('booth_status').select('data').eq('id',1).maybeSingle(),
+    sb.from('booth_devices').select('*'),
     sb.from('booth_cmd').select('data').eq('id',1).maybeSingle()
   ]);
   if(c.error || r.error) throw (c.error||r.error);
   cfg = sanitizeCfg(c.data ? c.data.data : null); cfgLoaded=true; LS.set('cfgCache', cfg);
   listeners.cfg.forEach(f=>f());
   records = (r.data||[]).map(rowToRec); emitRecords();
-  listeners.status.forEach(f=>f(st.data ? st.data.data : null));
+  devices = {}; (st.data||[]).forEach(d=>{ d._seen=Date.parse(d.updated_at)||0; const sd=d.data||{}; d._runT0 = sd.state==='run' ? (sd.startedAt||Date.now()) : 0; devices[d.id]=d; }); emitDevices();
   listeners.cmd.forEach(f=>f(cm.data ? cm.data.data : null));
 }
 async function initDb(){
@@ -402,7 +417,12 @@ async function initDb(){
     .on('postgres_changes',{event:'*',schema:'public',table:'booth_records'},p=>{
       if(p.eventType==='DELETE'){ const id=p.old && p.old.id; records = id ? records.filter(x=>x.id!==id) : records; emitRecords(); return; }
       const rec=rowToRec(p.new); records = records.filter(x=>x.id!==rec.id); records.push(rec); emitRecords(); })
-    .on('postgres_changes',{event:'*',schema:'public',table:'booth_status'},p=>{ listeners.status.forEach(f=>f(p.new ? p.new.data : null)); })
+    .on('postgres_changes',{event:'*',schema:'public',table:'booth_devices'},p=>{
+      if(p.eventType==='DELETE'){ const id=p.old && p.old.id; if(id) delete devices[id]; else devices={}; }
+      else if(p.new && p.new.id){ const old=devices[p.new.id]; const d=p.new; d._seen=Date.now();
+        const sd=d.data||{}; d._runT0 = (sd.state==='run') ? ((old && old._runT0 && old.data && old.data.startedAt===sd.startedAt) ? old._runT0 : Date.now()) : 0;
+        devices[d.id]=d; }
+      emitDevices(); })
     .on('postgres_changes',{event:'*',schema:'public',table:'booth_cmd'},p=>{ listeners.cmd.forEach(f=>f(p.new ? p.new.data : null)); })
     .subscribe(st=>{
       if(st==='SUBSCRIBED'){ setConn('ok'); loadAll().catch(()=>{}); flushPending(); }
@@ -448,14 +468,21 @@ async function saveRecord(data, id){
   const pend = LS.get('pending', []); pend.push({id, data}); LS.set('pending', pend);
   return null;
 }
-let statusBusy=false, statusNext=null;
+let statusBusy=false, statusNext=null, statusLast=null;
 async function writeStatus(s){
+  statusLast = s;
   if(!sb) return;
   statusNext = s; if(statusBusy) return;
   statusBusy=true;
-  while(statusNext){ const v=statusNext; statusNext=null; try{ await sb.rpc('booth_set_status', {p_data:v}); }catch(e){} }
+  while(statusNext){ const v=statusNext; statusNext=null;
+    try{ const {data, error} = await sb.rpc('booth_set_device_status', {p_dev:DEVICE_ID, p_data:v});
+      if(!error && data){ if(data!==mySeq){ mySeq=data; LS.set('deviceSeq', data); } listeners.status.forEach(f=>f()); } }catch(e){} }
   statusBusy=false;
 }
+/* 체험 기기는 10초마다 살아 있다고 알려요 */
+let heartbeat=0;
+function startHeartbeat(){ if(heartbeat) return; heartbeat=setInterval(()=>{ if(statusLast && document.visibilityState!=='hidden') writeStatus(statusLast); }, 10000); }
+function stopHeartbeat(){ if(heartbeat){ clearInterval(heartbeat); heartbeat=0; } }
 async function checkPin(pin){
   if(!sb) return {ok:false, msg:'서버에 연결되지 않아 확인할 수 없어요.'};
   try{ const {data, error} = await sb.rpc('booth_check_pin', {p_pin:pin}); if(error) throw error; if(data){ adminPin=pin; return {ok:true}; } return {ok:false, msg:'비밀번호가 맞지 않아요.'}; }
@@ -554,7 +581,8 @@ function askPin(title){
 /* ================= 모드 전환 ================= */
 function show(mode){
   ['modeScreen','playerScreen','adminScreen'].forEach(id=>$(id).classList.add('hidden'));
-  if(mode==='player'){ $('playerScreen').classList.remove('hidden'); Player.enter(); }
+  if(mode!=='player') stopHeartbeat();
+  if(mode==='player'){ $('playerScreen').classList.remove('hidden'); Player.enter(); startHeartbeat(); }
   else if(mode==='admin'){ $('adminScreen').classList.remove('hidden'); Admin.enter(); }
   else $('modeScreen').classList.remove('hidden');
 }
@@ -618,14 +646,20 @@ const Player = (function(){
     clock.textContent = fmtClock(judged, dec);
     const b=$('resultBadge'); b.textContent = ok ? '성공!' : (errMs<0 ? '조금 빨랐어요' : '조금 늦었어요'); b.className = ok?'ok':'no';
     const d=$('resultDetail'); d.textContent='';
-    const l1=document.createElement('div'); l1.append(last.no+'번 유저  ·  목표 '); const s1=document.createElement('strong'); s1.textContent=fmtSec(last.target,dec)+'초'; l1.append(s1); l1.append('  ·  오차 '); const s2=document.createElement('strong'); s2.textContent=fmtErr(errMs,dec)+'초'; l1.append(s2);
+    const l1=document.createElement('div'); const noSpan=document.createElement('span'); noSpan.id='resNo'; noSpan.textContent=last.no+'번 유저'; l1.append(noSpan, '  ·  목표 '); const s1=document.createElement('strong'); s1.textContent=fmtSec(last.target,dec)+'초'; l1.append(s1); l1.append('  ·  오차 '); const s2=document.createElement('strong'); s2.textContent=fmtErr(errMs,dec)+'초'; l1.append(s2);
     d.append(l1);
     Audio.result(ok, cfg.volume);
     const rec = {no:last.no, target:last.target, tolerance:last.tolerance, decimals:dec, elapsedMs:judged, rawMs:Math.round(raw), errorMs:errMs, success:ok, at:Date.now()};
     last.id = newRecId(); last.rec = rec; last.name = '';
     const chip=$('nameChip'); chip.textContent='이름 남기고 존재감 내뿜기'; chip.classList.remove('done');
     chip.style.animation='none'; void chip.offsetWidth; chip.style.animation='';
-    saveRecord(rec, last.id);
+    const myId=last.id;
+    saveRecord(rec, last.id).then(no=>{
+      if(!no || !last || last.id!==myId || no===last.no) return;
+      last.no=no; rec.no=no; localNo=Math.max(localNo,no);
+      const n=$('resNo'); if(n) n.textContent=no+'번 유저';
+      if(state==='result') writeStatus({state:'result', no, name:last.name||undefined, target:last.target, elapsedMs:judged, success:ok, decimals:dec, at:Date.now()});
+    });
     writeStatus({state:'result', no:last.no, target:last.target, elapsedMs:judged, success:ok, decimals:dec, at:Date.now()});
   }
   function cancel(){
@@ -702,7 +736,9 @@ const Player = (function(){
   listeners.cmd.push(c=>{ if(entered) onCmd(c); });
   listeners.records.push(()=>{ if(entered && state==='ready') renderReady(); });
 
-  return {enter(){ entered=true; toReady(); applyCfg(); requestWake(); }};
+  function showPad(){ $('padTag').textContent = mySeq ? mySeq+'번 패드' : ''; }
+  listeners.status.push(showPad);
+  return {enter(){ entered=true; showPad(); toReady(); applyCfg(); requestWake(); }};
 })();
 
 /* ================= 관리자 화면 ================= */
@@ -805,27 +841,50 @@ const Admin = (function(){
     if(tab==='settings') updateRangeHint();
   }
 
-  /* 실시간 체험 탭 상태 */
+  /* 접속한 체험 기기 (35초 넘게 소식이 없으면 연결 끊김, 10분 넘으면 숨겨요) */
+  function devList(){
+    const now=Date.now();
+    return Object.values(devices).filter(d=>now-(d._seen||0) < 600000).sort((a,b)=>a.seq-b.seq);
+  }
+  function devWho(sd){
+    const who = sd.no ? sd.no+'번 유저'+(sd.name?' ('+cleanName(sd.name)+')':'') : '';
+    if(sd.state==='run') return (who?who+' · ':'')+'목표 '+fmtSec(sd.target,sd.decimals||2)+'초';
+    if(sd.state==='result') return (who?who+' · ':'')+(sd.success?'성공':'실패');
+    if(sd.state==='ready') return '다음 도전자를 기다려요';
+    if(sd.state==='lock') return '화면 잠금';
+    return '';
+  }
+  let devEls={};
+  function renderDevices(){
+    const list=devList(), box=$('devList'), now=Date.now();
+    const on=list.filter(d=>now-(d._seen||0) < 35000).length;
+    $('devCount').textContent = '연결 '+on+'대'+(list.length>on?' · 끊김 '+(list.length-on)+'대':'');
+    box.textContent=''; devEls={};
+    if(!list.length){ const e=document.createElement('div'); e.className='hint'; e.textContent='아직 접속한 체험 기기가 없어요. 패드에서 체험 화면을 열면 여기에 떠요.'; box.append(e); return; }
+    const map={ready:'대기 중', run:'도전 중', result:'결과 표시 중', lock:'잠금'};
+    list.forEach(d=>{
+      const sd=d.data||{}, off = now-(d._seen||0) >= 35000;
+      const row=document.createElement('div'); row.className='dev'+(off?' off':'');
+      const nm=document.createElement('div'); nm.className='dName'; const dot=document.createElement('span'); dot.className='dot'; nm.append(dot, d.seq+'번 패드');
+      const stt=document.createElement('div'); stt.className='dState'; stt.textContent = off ? '연결 끊김' : (map[sd.state]||'');
+      const tm=document.createElement('div'); tm.className='dTime num';
+      tm.textContent = sd.state==='result' ? fmtClock(sd.elapsedMs||0, sd.decimals||2) : sd.state==='run' ? fmtClock(0, sd.decimals||2) : '--:--.--';
+      const who=document.createElement('div'); who.className='dWho'; who.textContent = off ? '마지막: '+timeStr(d._seen) : devWho(sd);
+      who.style.gridColumn='1 / span 2';
+      row.append(nm, stt, tm, who);
+      box.append(row);
+      if(!off && sd.state==='run') devEls[d.id]={el:tm, d};
+    });
+  }
   function liveLoop(){
-    const el=$('liveTime');
-    if(live && live.state==='run'){ el.textContent = fmtClock(Date.now()-live.startedAt, live.decimals||cfg.decimals); }
+    Object.values(devEls).forEach(({el,d})=>{ const sd=d.data||{}; el.textContent = fmtClock(Date.now()-(d._runT0||Date.now()), sd.decimals||cfg.decimals); });
     liveRaf=requestAnimationFrame(liveLoop);
   }
-  function onStatus(s){
-    live=s;
-    const st=$('liveState'), who=$('liveWho'), el=$('liveTime');
-    if(!s){ st.textContent='신호 없음'; who.textContent='체험 탭을 아직 열지 않았어요.'; el.textContent='--:--.--'; return; }
-    const map={ready:'대기 중', run:'도전 진행 중', result:'결과 표시 중', lock:'잠금 상태'};
-    st.textContent = map[s.state]||s.state;
-    if(s.state==='run'){ who.textContent=(s.no?s.no+'번 유저'+(s.name?' ('+cleanName(s.name)+')':'')+' · ':'')+'목표 '+fmtSec(s.target,s.decimals||2)+'초 (화면 기준 대략적인 시간)'; }
-    else if(s.state==='result'){ who.textContent=(s.no?s.no+'번 유저'+(s.name?' ('+cleanName(s.name)+')':'')+' · ':'')+(s.success?'성공':'실패'); el.textContent=fmtClock(s.elapsedMs||0, s.decimals||2); }
-    else if(s.state==='ready'){ who.textContent='다음 도전자를 기다리고 있어요'; el.textContent=fmtClock(0,cfg.decimals); }
-    else { who.textContent='관리자가 화면을 잠갔어요'; el.textContent='--:--.--'; }
-  }
+  setInterval(()=>{ if(entered && tab==='dash') renderDevices(); }, 5000);
 
   async function sendCmd(type){
     const res = await adminRpc('booth_send_cmd',{p_cmd:{type, id:Math.random().toString(36).slice(2), at:Date.now()}});
-    toast(res.error || !res.data ? '보내지 못했어요' : '체험 탭에 보냈어요');
+    toast(res.error || !res.data ? '보내지 못했어요' : '모든 체험 기기에 보냈어요');
   }
   let cfgBusy=false;
   async function saveCfg(patch, msg){
@@ -841,6 +900,12 @@ const Admin = (function(){
     finally{ cfgBusy=false; }
   }
   $('cmdReset').onclick=()=>sendCmd('reset');
+  $('devClear').onclick=async()=>{
+    if(!(await askPin('기기 목록을 비울까요? 켜져 있는 패드는 10초 안에 다시 번호를 받아요'))) return;
+    const res=await adminRpc('booth_clear_devices',{});
+    if(res.error || !res.data){ toast('비우지 못했어요'); return; }
+    devices={}; renderDevices(); toast('기기 목록을 비웠어요');
+  };
   $('cmdLock').onclick=()=>saveCfg({locked:!cfg.locked}, cfg.locked?'잠금을 풀었어요':'체험 화면을 잠갔어요');
 
   /* 설정 폼 */
@@ -909,9 +974,9 @@ const Admin = (function(){
 
   listeners.cfg.push(()=>{ if(!entered) return; if(tab==='settings' && !formDirty) fillForm(); renderAll(); });
   listeners.records.push(()=>renderAll());
-  listeners.status.push(s=>{ if(entered) onStatus(s); else live=s; });
+  listeners.devices.push(()=>{ if(entered) renderDevices(); });
 
-  return {enter(){ entered=true; setConn(connState); setTab('dash'); onStatus(live); if(!liveRaf) liveLoop(); }};
+  return {enter(){ entered=true; setConn(connState); setTab('dash'); renderDevices(); if(!liveRaf) liveLoop(); }};
 })();
 
 /* ================= 시작 ================= */
