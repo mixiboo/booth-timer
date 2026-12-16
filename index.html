@@ -39,9 +39,9 @@ input,select{font-family:inherit}
 #modeAdmin{background:var(--card);color:var(--ink);border:2px solid var(--line)}
 
 /* ---------- 체험 화면 ---------- */
-#playerScreen{position:relative;padding:28px 48px 44px;align-items:center;user-select:none;-webkit-user-select:none}
+#playerScreen{justify-content:center;gap:clamp(20px,4vh,44px);padding:28px 48px 44px;align-items:center;user-select:none;-webkit-user-select:none}
 .pTop{width:100%;display:flex;justify-content:space-between;align-items:center;min-height:36px;font-size:20px;color:var(--muted);font-weight:500}
-.pMid{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;width:100%}
+.pMid{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;width:100%}
 .pBottom{width:100%;display:flex;justify-content:center;gap:clamp(16px,3vw,40px)}
 .pill{height:clamp(96px,16vh,140px);border:none;border-radius:999px;font-weight:700;font-size:clamp(28px,3.6vw,46px)}
 .pill.gray{background:var(--gray);color:var(--text);width:min(30vw,380px);font-size:clamp(24px,2.8vw,36px)}
@@ -54,11 +54,13 @@ input,select{font-family:inherit}
 .targetBig{font-size:clamp(26px,3.4vw,44px);font-weight:700;color:var(--ink);text-align:center}
 .targetBig .num{font-size:1.35em}
 .subNote{font-size:clamp(16px,1.8vw,22px);color:var(--muted);text-align:center}
-#resultBadge{font-size:clamp(40px,6vw,76px);font-weight:900}
+#resultBadge{font-size:clamp(36px,5vw,76px);text-align:center;font-weight:900}
 #resultBadge.ok{color:var(--green)}
 #resultBadge.no{color:var(--red)}
 #resultDetail{font-size:clamp(20px,2.4vw,30px);color:var(--muted);text-align:center;line-height:1.5}
 #resultDetail strong{color:var(--ink)}
+details.offPads{border:1px dashed var(--line);border-radius:14px;padding:10px 14px}
+details.offPads summary{cursor:pointer;font-weight:700;color:var(--muted);font-size:15px}
 #devList{display:flex;flex-direction:column;gap:10px;max-height:420px;overflow:auto}
 .dev{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:6px 14px;border:1px solid var(--line);border-radius:14px;padding:12px 16px;background:#fff}
 .dev.off{opacity:.45}
@@ -170,7 +172,6 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
   <div id="pReady" class="pMid">
     <div class="targetBig"><span class="num" id="rTarget">10.00</span>초에 맞춰 멈추세요</div>
     <div class="subNote" id="rTol">±0.10초 안이면 성공이에요</div>
-    <div class="subNote" id="rNext"></div>
   </div>
 
   <!-- 진행 / 결과 공용 숫자 -->
@@ -237,7 +238,7 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
         </div>
         <div class="card">
           <div class="cardTitle"><span>최근 기록</span><button class="btn" data-goto="records">전체 보기</button></div>
-          <div class="tblWrap"><table><thead><tr><th>유저</th><th>목표</th><th>기록</th><th>오차</th><th>결과</th><th>시각</th></tr></thead><tbody id="recentBody"></tbody></table></div>
+          <div class="tblWrap"><table><thead><tr><th>유저</th><th>목표</th><th>기록</th><th>오차</th><th>결과</th><th>시각</th><th></th></tr></thead><tbody id="recentBody"></tbody></table></div>
           <div class="empty hidden" id="recentEmpty">아직 기록이 없어요.</div>
         </div>
       </div>
@@ -273,7 +274,13 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
           <label class="field">허용 오차 (±초)<input type="number" id="sTol" min="0" max="5" step="0.01"></label>
           <label class="field">소수점 자리<select id="sDec"><option value="2">2자리 (0.01초)</option><option value="3">3자리 (0.001초)</option></select></label>
           <label class="field">긴장감 BGM 볼륨 <span class="hint" id="volLbl"></span><input type="range" id="sVol" min="0" max="100" step="5" style="height:50px;accent-color:var(--teal)"></label>
-          <label class="field">시간 보정 (±초) <span class="hint">-면 기록이 줄고 +면 늘어요</span><input type="number" id="sOff" min="-1" max="1" step="0.01"></label>
+          <div class="field">시간 보정 <span class="hint">-면 기록이 줄고 +면 늘어요</span>
+            <div class="btnRow" style="flex-wrap:nowrap">
+              <button class="btn" type="button" id="offMinus" style="height:50px;font-size:22px;min-width:64px">-</button>
+              <div class="num" id="offShow" style="min-width:110px;text-align:center;font-size:22px;font-weight:800;color:var(--ink)">0.00초</div>
+              <button class="btn" type="button" id="offPlus" style="height:50px;font-size:22px;min-width:64px">+</button>
+              <button class="btn" type="button" id="offZero" style="height:50px">0으로</button>
+            </div><input type="hidden" id="sOff" value="0"></div>
           <label class="field">새 관리자 비밀번호 <span class="hint">바꿀 때만 숫자 4~8자리</span><input type="text" inputmode="numeric" id="sPin" maxlength="8" placeholder="비워 두면 그대로"></label>
         </div>
         <div class="formGrid">
@@ -537,7 +544,6 @@ const Audio = (function(){
       const interval = Math.max(0.33, 0.85 - 0.4*p);
       const v = 0.55 + 0.35*Math.min(1,p);
       thump(nextBeat, v); thump(nextBeat+0.16, v*0.6);
-      tick(nextBeat+interval/2, 0.05+0.05*Math.min(1,p), p>0.8);
       nextBeat += interval;
     }
     drone.forEach((d,i)=>{ d.f.frequency.setTargetAtTime(300+900*Math.min(1,(now-startAt)/Math.max(1,targetSec)), now, 0.5); });
@@ -625,7 +631,6 @@ const Player = (function(){
   function renderReady(){
     $('rTarget').textContent = fmtSec(cfg.target, cfg.decimals);
     $('rTol').textContent = '±'+fmtSec(cfg.tolerance, cfg.decimals)+'초 안이면 성공이에요';
-    $('rNext').textContent = nextNo()+'번 유저 차례예요';
   }
   function applyCfg(){
     if(state==='ready'){ renderReady(); }
@@ -660,7 +665,7 @@ const Player = (function(){
     const ok = Math.abs(errMs) <= Math.round(last.tolerance*1000);
     state='result'; resultAt=Date.now(); setView('result');
     clock.textContent = fmtClock(judged, dec);
-    const b=$('resultBadge'); b.textContent = ok ? '성공!' : (errMs<0 ? '조금 빨랐어요' : '조금 늦었어요'); b.className = ok?'ok':'no';
+    const b=$('resultBadge'); b.textContent = resultMsg(ok, errMs, last.tolerance); b.className = ok?'ok':'no';
     const d=$('resultDetail'); d.textContent='';
     const l1=document.createElement('div'); const noSpan=document.createElement('span'); noSpan.id='resNo'; noSpan.textContent=last.no+'번 유저'; l1.append(noSpan, '  ·  목표 '); const s1=document.createElement('strong'); s1.textContent=fmtSec(last.target,dec)+'초'; l1.append(s1); l1.append('  ·  오차 '); const s2=document.createElement('strong'); s2.textContent=fmtErr(errMs,dec)+'초'; l1.append(s2);
     d.append(l1);
@@ -677,6 +682,17 @@ const Player = (function(){
       if(state==='result') writeStatus({state:'result', no, name:last.name||undefined, target:last.target, elapsedMs:judged, success:ok, decimals:dec, at:Date.now()});
     });
     writeStatus({state:'result', no:last.no, target:last.target, elapsedMs:judged, success:ok, decimals:dec, at:Date.now()});
+  }
+  /* 결과 멘트: 얼마나 벗어났는지에 따라 여러 개 중 하나를 골라요 */
+  const pick = a => a[Math.floor(Math.random()*a.length)];
+  function resultMsg(ok, errMs, tol){
+    const e=Math.abs(errMs)/1000, early=errMs<0;
+    if(ok) return e<0.005 ? pick(['완벽해요!','소름 돋는 정확도!']) : pick(['성공!','성공이에요!','해냈어요!']);
+    const over=e-tol;
+    if(over<=0.1) return pick(['아깝네요..','진짜 아깝다!','한 끗 차이였어요']);
+    if(over<=0.5) return early ? pick(['조금 빨랐어요','살짝 급했어요']) : pick(['조금 늦었어요','살짝 늦었어요']);
+    if(over<=2) return early ? pick(['너무 급했어요','마음이 급하셨네요']) : pick(['너무 여유로웠어요','시간 가는 줄 몰랐죠?']);
+    return pick(['겨우 이것밖에 안되세요?','타이머 보긴 하셨죠?','다시 해볼까요..?']);
   }
   function cancel(){
     if(state==='run'){ cancelAnimationFrame(raf); Audio.stop(); }
@@ -807,11 +823,30 @@ const Admin = (function(){
     const q=$('quickTargets'); q.textContent='';
     PRESETS.forEach(p=>{ const b=document.createElement('button'); b.className='btn'+(Math.abs(cfg.target-p)<1e-9?' on':''); b.textContent=p+'초'; b.onclick=()=>saveCfg({target:p}, p+'초로 바꿨어요'); q.append(b); });
   }
+  /* 기록 한 개 삭제: 한 번 누르면 "한 번 더 누르면 삭제", 4초 안에 다시 누르면 지워요 (화면이 새로 그려져도 유지) */
+  let armedId=null, armedAt=0;
+  function delBtn(r){
+    const del=document.createElement('button'); del.className='btn danger'; del.style.height='38px';
+    const armed = armedId===r.id && Date.now()-armedAt<4000;
+    del.textContent = armed ? '한 번 더 누르면 삭제' : '삭제';
+    del.onclick=async e=>{ e.stopPropagation();
+      if(armedId===r.id && Date.now()-armedAt<4000){
+        armedId=null; del.disabled=true; del.textContent='삭제 중…';
+        const res = await adminRpc('booth_delete_record',{p_id:r.id});
+        if(res.error || !res.data){ toast('삭제하지 못했어요'); del.disabled=false; del.textContent='삭제'; return; }
+        records=records.filter(x=>x.id!==r.id); emitRecords(); toast(userLbl(r)+' 기록을 지웠어요');
+      } else {
+        armedId=r.id; armedAt=Date.now(); renderRecent(); renderRecords();
+        setTimeout(()=>{ if(armedId===r.id && Date.now()-armedAt>=4000){ armedId=null; renderRecent(); renderRecords(); } },4100);
+      }
+    };
+    return del;
+  }
   function renderRecent(){
     const body=$('recentBody'); body.textContent='';
     records.slice(0,8).forEach(r=>{
       const tr=document.createElement('tr'); const dec=clampDec(r.decimals);
-      tr.append(td(userLbl(r)), td(fmtSec(r.target,dec),'n'), td(fmtSec((r.elapsedMs||0)/1000,dec),'n'), td(fmtErr(r.errorMs||0,dec),'n'), td(r.success?'성공':'실패', r.success?'ok':'no'), td(timeStr(r.at)));
+      tr.append(td(userLbl(r)), td(fmtSec(r.target,dec),'n'), td(fmtSec((r.elapsedMs||0)/1000,dec),'n'), td(fmtErr(r.errorMs||0,dec),'n'), td(r.success?'성공':'실패', r.success?'ok':'no'), td(timeStr(r.at)), (()=>{ const c=document.createElement('td'); c.append(delBtn(r)); return c; })());
       body.append(tr);
     });
     $('recentEmpty').classList.toggle('hidden', records.length>0);
@@ -833,9 +868,7 @@ const Admin = (function(){
     const list=filtered();
     list.forEach((r,i)=>{
       const tr=document.createElement('tr'); const dec=clampDec(r.decimals);
-      const del=document.createElement('button'); del.className='btn danger'; del.style.height='38px'; del.textContent='삭제';
-      del.onclick=async()=>{ if(del.dataset.armed){ const res = await adminRpc('booth_delete_record',{p_id:r.id}); if(res.error || !res.data) toast('삭제하지 못했어요'); else { records=records.filter(x=>x.id!==r.id); emitRecords(); } } else { del.dataset.armed='1'; del.textContent='한 번 더'; setTimeout(()=>{ if(del.isConnected){ delete del.dataset.armed; del.textContent='삭제'; } },3000);} };
-      const c=document.createElement('td'); c.append(del);
+      const c=document.createElement('td'); c.append(delBtn(r));
       tr.append(td($('recSort').value==='err'?String(i+1):'-'), td(userLbl(r)), td(fmtSec(r.target,dec),'n'), td(fmtSec((r.elapsedMs||0)/1000,dec),'n'), td(fmtErr(r.errorMs||0,dec),'n'), td(r.success?'성공':'실패', r.success?'ok':'no'), td(timeStr(r.at)), c);
       body.append(tr);
     });
@@ -890,15 +923,25 @@ const Admin = (function(){
     if(sd.state==='lock') return '화면 잠금';
     return '';
   }
-  let devEls={};
+  let devEls={}, offOpen=false;
   function renderDevices(){
     const list=devList(), box=$('devList'), now=Date.now();
     const on=list.filter(d=>now-(d._seen||0) < 35000).length;
     $('devCount').textContent = '연결 '+on+'대'+(list.length>on?' · 끊김 '+(list.length-on)+'대':'');
     box.textContent=''; devEls={};
+    const offList=list.filter(d=>now-(d._seen||0) >= 35000); const onList=list.filter(d=>now-(d._seen||0) < 35000);
     if(!list.length){ const e=document.createElement('div'); e.className='hint'; e.textContent='아직 접속한 체험 기기가 없어요. 패드에서 체험 화면을 열면 여기에 떠요.'; box.append(e); return; }
     const map={ready:'대기 중', run:'도전 중', result:'결과 표시 중', lock:'잠금'};
-    list.forEach(d=>{
+    if(!onList.length){ const e=document.createElement('div'); e.className='hint'; e.textContent='지금 연결된 패드가 없어요.'; box.append(e); }
+    let offBox=null;
+    if(offList.length){
+      const det=document.createElement('details'); det.className='offPads'; det.open=offOpen;
+      det.addEventListener('toggle',()=>{ offOpen=det.open; });
+      const sm=document.createElement('summary'); sm.textContent='연결 끊긴 패드 '+offList.length+'대';
+      offBox=document.createElement('div'); offBox.style.cssText='display:flex;flex-direction:column;gap:10px;margin-top:10px';
+      det.append(sm, offBox); box.append(det);
+    }
+    onList.concat(offList).forEach(d=>{
       const sd=d.data||{}, off = now-(d._seen||0) >= 35000;
       const row=document.createElement('div'); row.className='dev'+(off?' off':'');
       const nm=document.createElement('div'); nm.className='dName'; const dot=document.createElement('span'); dot.className='dot'; nm.append(dot, d.seq+'번 패드');
@@ -908,7 +951,7 @@ const Admin = (function(){
       const who=document.createElement('div'); who.className='dWho'; who.textContent = off ? '마지막: '+timeStr(d._seen) : devWho(sd);
       who.style.gridColumn='1 / span 2';
       row.append(nm, stt, tm, who);
-      box.append(row);
+      if(off) offBox.append(row); else box.insertBefore(row, box.querySelector('details.offPads'));
       if(!off && sd.state==='run') devEls[d.id]={el:tm, d};
     });
   }
@@ -948,7 +991,7 @@ const Admin = (function(){
   function fillForm(){
     $('sTarget').value=cfg.target; $('sTol').value=cfg.tolerance; $('sDec').value=String(cfg.decimals);
     $('sVol').value=Math.round(cfg.volume*100); $('volLbl').textContent=Math.round(cfg.volume*100)+'%';
-    $('sOff').value=cfg.offset; $('sPin').value=''; $('sBgm').checked=cfg.bgm; $('sShow').checked=cfg.showNumbers;
+    $('sOff').value=cfg.offset; showOff(); $('sPin').value=''; $('sBgm').checked=cfg.bgm; $('sShow').checked=cfg.showNumbers;
     renderChips(); updateRangeHint(); formDirty=false;
   }
   function renderChips(){
@@ -963,7 +1006,10 @@ const Admin = (function(){
     const f=sanitizeCfg(Object.assign({}, cfg, readForm()));
     $('rangeHint').textContent='성공 범위: '+fmtSec(f.target-f.tolerance,f.decimals)+'초 ~ '+fmtSec(f.target+f.tolerance,f.decimals)+'초'+(f.offset?'  ·  보정 '+(f.offset>0?'+':'')+f.offset.toFixed(2)+'초 적용':'')+'  ·  저장하면 체험 탭에 바로 반영돼요.';
   }
-  ['sTarget','sTol','sDec','sVol','sOff','sPin','sBgm','sShow'].forEach(id=>$(id).addEventListener('input',()=>{ formDirty=true; if(id==='sVol') $('volLbl').textContent=$('sVol').value+'%'; if(id==='sTarget') renderChips(); updateRangeHint(); }));
+  function showOff(){ const v=Number($('sOff').value)||0; $('offShow').textContent=(v>0?'+':v<0?'-':'')+Math.abs(v).toFixed(2)+'초'; }
+  const stepOff=d=>{ let v=Math.round(((Number($('sOff').value)||0)+d)*100)/100; v=Math.max(-1,Math.min(1,v)); $('sOff').value=v; showOff(); formDirty=true; updateRangeHint(); };
+  $('offMinus').onclick=()=>stepOff(-0.01); $('offPlus').onclick=()=>stepOff(0.01); $('offZero').onclick=()=>stepOff(-(Number($('sOff').value)||0));
+  ['sTarget','sTol','sDec','sVol','sPin','sBgm','sShow'].forEach(id=>$(id).addEventListener('input',()=>{ formDirty=true; if(id==='sVol') $('volLbl').textContent=$('sVol').value+'%'; if(id==='sTarget') renderChips(); updateRangeHint(); }));
   $('saveBtn').onclick=async()=>{
     const f=readForm();
     if(!(f.target>0)){ toast('목표 시간을 확인해 주세요'); return; }
