@@ -241,6 +241,19 @@ end $$;
 
 grant execute on function public.booth_set_device_status(text, jsonb), public.booth_clear_devices(text) to anon, authenticated;
 
+-- 같은 이름의 예전 기록을 지우고 이 기록에 이름을 남겨요 (기록 후 10분 안에만)
+create or replace function public.booth_replace_name(p_id text, p_name text) returns boolean
+language plpgsql security definer set search_path = public as $$
+declare v text := public.booth_clean_name(p_name);
+begin
+  if v is null then return false; end if;
+  if not exists (select 1 from public.booth_records where id = p_id and created_at > now() - interval '10 minutes') then return false; end if;
+  delete from public.booth_records where id <> p_id and lower(replace(name, ' ', '')) = lower(replace(v, ' ', ''));
+  update public.booth_records set name = v where id = p_id;
+  return true;
+end $$;
+grant execute on function public.booth_replace_name(text, text) to anon, authenticated;
+
 -- 실시간 알림
 do $$ begin
   begin alter publication supabase_realtime add table public.booth_config;  exception when duplicate_object then null; end;

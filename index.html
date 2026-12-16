@@ -122,6 +122,10 @@ details.offPads summary{cursor:pointer;font-weight:700;color:var(--muted);font-s
 @keyframes chipPop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes chipGlow{0%,100%{box-shadow:0 0 0 0 rgba(34,72,76,.35)}50%{box-shadow:0 0 0 10px rgba(34,72,76,0)}}
 #nameInput{letter-spacing:0;font-size:26px}
+.dupBtn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;border:2px solid var(--line);background:#fff;border-radius:14px;padding:12px 16px;font-size:18px;font-weight:800;color:var(--ink)}
+.dupBtn small{font-size:14px;font-weight:400;color:var(--muted)}
+.dupBtn:active{transform:scale(.98)}
+#nameDup h2{font-size:22px;word-break:keep-all;line-height:1.35}
 #lockMsg{font-size:clamp(30px,4vw,52px);font-weight:900;color:var(--ink);text-align:center}
 #fsBtn{border:none;background:transparent;color:var(--muted);font-size:16px;text-decoration:underline;padding:8px}
 
@@ -374,10 +378,20 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
 <!-- 비밀번호 모달 -->
 <div id="nameModal" class="modalBack hidden">
   <div class="modal">
-    <h2>기록에 남길 이름</h2>
-    <input id="nameInput" type="text" maxlength="12" autocomplete="off" placeholder="이름이나 별명 (12자까지)">
-    <div class="err" id="nameErr"></div>
-    <div class="row"><button id="nameCancel" style="background:var(--gray)">취소</button><button id="nameOk" style="background:var(--teal);color:#fff">남기기</button></div>
+    <div id="nameAsk" style="display:flex;flex-direction:column;gap:16px">
+      <h2>기록에 남길 이름</h2>
+      <input id="nameInput" type="text" maxlength="12" autocomplete="off" placeholder="이름이나 별명 (12자까지)">
+      <div class="err" id="nameErr"></div>
+      <div class="row"><button id="nameCancel" style="background:var(--gray)">취소</button><button id="nameOk" style="background:var(--teal);color:#fff">남기기</button></div>
+    </div>
+    <div id="nameDup" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+      <h2>이런, 기록에 같은 이름이 있는 것 같아요.</h2>
+      <div class="hint" id="dupInfo" style="font-size:16px"></div>
+      <button class="dupBtn" id="dupRename">이름 바꾸기<small>다른 이름을 다시 적어요</small></button>
+      <button class="dupBtn" id="dupReplace">예전 기록을 이 기록으로 바꾸기<small>같은 이름의 예전 기록은 지우고 이번 기록만 남겨요</small></button>
+      <button class="dupBtn" id="dupAnon">이름 없이 익명으로 남기기<small>이번 기록은 "N번 유저"로 남아요</small></button>
+      <div class="err" id="dupErr"></div>
+    </div>
   </div>
 </div>
 <div id="pinModal" class="modalBack hidden">
@@ -519,6 +533,16 @@ async function flushPending(){
 }
 function newRecId(){ return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7); }
 /* 결과 화면에서 이름을 남겨요. 아직 서버에 안 올라간 기록이면 함께 올려요 */
+function normName(v){ return String(v||'').replace(/\s+/g,'').toLowerCase(); }
+async function replaceName(id, name){
+  if(!sb) return false;
+  for(let i=0;i<5;i++){
+    await flushPending();
+    try{ const {data, error} = await sb.rpc('booth_replace_name', {p_id:id, p_name:name}); if(!error && data){ const n=normName(name); records = records.filter(r=>r.id===id || normName(r.name)!==n); emitRecords(); return true; } }catch(e){}
+    await new Promise(r=>setTimeout(r, 1000));
+  }
+  return false;
+}
 async function saveName(id, name){
   const pend = LS.get('pending', []); const pe = pend.find(x=>x.id===id);
   if(pe){ pe.data.name = name; LS.set('pending', pend); flushPending(); return true; }
@@ -814,19 +838,42 @@ const Player = (function(){
   $('nameChip').addEventListener('click', ()=>{
     if(state!=='result' || Date.now()-resultAt < 800 || !last || !last.id) return;
     const id=last.id, rec=last.rec;
-    $('nameInput').value=last.name||''; $('nameErr').textContent='';
-    $('nameModal').classList.remove('hidden'); setTimeout(()=>$('nameInput').focus(), 50);
-    const close=()=>{ $('nameModal').classList.add('hidden'); $('nameOk').onclick=null; $('nameCancel').onclick=null; $('nameInput').onkeydown=null; };
-    const ok=async()=>{
-      const name=cleanName($('nameInput').value);
-      if(!name){ $('nameErr').textContent='이름을 적어 주세요'; return; }
-      $('nameErr').textContent='남기는 중…';
-      if(!(await saveName(id, name))){ $('nameErr').textContent='남기지 못했어요. 다시 눌러 주세요'; return; }
+    $('nameInput').value=last.name||''; $('nameErr').textContent=''; $('dupErr').textContent='';
+    const askView=()=>{ $('nameAsk').classList.remove('hidden'); $('nameDup').classList.add('hidden'); setTimeout(()=>{ $('nameInput').focus(); $('nameInput').select(); }, 50); };
+    $('nameModal').classList.remove('hidden'); askView();
+    const close=()=>{ $('nameModal').classList.add('hidden'); $('nameOk').onclick=null; $('nameCancel').onclick=null; $('nameInput').onkeydown=null; ['dupRename','dupReplace','dupAnon'].forEach(k=>$(k).onclick=null); };
+    const done=(name)=>{
       close();
       if(!last || last.id!==id) return;
-      last.name=name;
-      const chip=$('nameChip'); chip.firstChild.textContent=name+' 님, 이름을 남겼어요 (고치기)'; chip.classList.add('done');
-      writeStatus({state:'result', no:last.no, name, target:last.target, elapsedMs:rec.displayMs, success:rec.success, decimals:rec.decimals, at:Date.now()});
+      last.name=name||'';
+      const chip=$('nameChip'); chip.firstChild.textContent = name ? name+' 님, 이름을 남겼어요 (고치기)' : '익명으로 남겼어요 (이름 남기기)'; chip.classList.toggle('done', !!name);
+      writeStatus({state:'result', no:last.no, name:name||undefined, target:last.target, elapsedMs:rec.displayMs, success:rec.success, decimals:rec.decimals, at:Date.now()});
+    };
+    let busy=false;
+    const ok=async()=>{
+      if(busy) return;
+      const name=cleanName($('nameInput').value);
+      if(!name){ $('nameErr').textContent='이름을 적어 주세요'; return; }
+      /* 같은 이름이 이미 있으면 어떻게 할지 골라요 */
+      const dups=records.filter(r=>r.id!==id && r.name && normName(r.name)===normName(name));
+      if(dups.length){
+        const best=dups.slice().sort((a,b)=>Math.abs(a.errorMs)-Math.abs(b.errorMs))[0];
+        $('dupInfo').textContent='"'+best.name+'" 이름으로 남은 기록: '+userNo(best)+'번 유저 · 목표 '+fmtSec(best.target,best.decimals)+'초 · 오차 '+fmtErr(best.errorMs||0,best.decimals)+'초'+(dups.length>1?' 외 '+(dups.length-1)+'개':'');
+        $('nameAsk').classList.add('hidden'); $('nameDup').classList.remove('hidden'); $('dupErr').textContent='';
+        $('dupRename').onclick=()=>{ $('nameErr').textContent='다른 이름을 적어 주세요'; askView(); };
+        $('dupAnon').onclick=()=>done('');
+        $('dupReplace').onclick=async()=>{
+          if(busy) return; busy=true; $('dupErr').textContent='바꾸는 중…';
+          const okR=await replaceName(id, name); busy=false;
+          if(!okR){ $('dupErr').textContent='바꾸지 못했어요. 다시 눌러 주세요'; return; }
+          done(name);
+        };
+        return;
+      }
+      busy=true; $('nameErr').textContent='남기는 중…';
+      const okS=await saveName(id, name); busy=false;
+      if(!okS){ $('nameErr').textContent='남기지 못했어요. 다시 눌러 주세요'; return; }
+      done(name);
     };
     $('nameOk').onclick=ok; $('nameCancel').onclick=close;
     $('nameInput').onkeydown=e=>{ if(e.key==='Enter') ok(); };
