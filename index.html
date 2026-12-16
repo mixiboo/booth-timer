@@ -122,6 +122,24 @@ details.offPads summary{cursor:pointer;font-weight:700;color:var(--muted);font-s
 @keyframes chipPop{from{transform:scale(.4);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes chipGlow{0%,100%{box-shadow:0 0 0 0 rgba(34,72,76,.35)}50%{box-shadow:0 0 0 10px rgba(34,72,76,0)}}
 #nameInput{letter-spacing:0;font-size:26px}
+/* 시작 전 시상대 */
+#podium{display:flex;align-items:flex-end;justify-content:center;gap:clamp(12px,2vw,24px);margin-bottom:clamp(4px,2vh,18px);padding-top:16px}
+.pod{background:#fff;border:1px solid var(--line);border-radius:22px;padding:14px 14px 16px;width:clamp(128px,14vw,176px);display:flex;flex-direction:column;align-items:center;gap:6px;box-shadow:0 10px 28px rgba(34,72,76,.10);animation:podIn .5s cubic-bezier(.2,1.4,.4,1) both}
+.pod.p1{--r:0deg;--y:-16px;border:2px solid #f0d68a;padding-top:18px;animation-delay:.05s}
+.pod.p2{--r:-5deg;--y:0px;animation-delay:.15s}
+.pod.p3{--r:5deg;--y:0px;animation-delay:.25s}
+.pod{transform:translateY(var(--y)) rotate(var(--r))}
+@keyframes podIn{from{opacity:0;transform:translateY(30px) rotate(var(--r)) scale(.85)}to{opacity:1;transform:translateY(var(--y)) rotate(var(--r))}}
+.pod .pr{font-weight:800;color:var(--muted);font-size:15px}
+.pod.p1 .pr{color:#c9930a}
+.pod .ava{width:54px;height:54px;font-size:22px}
+.pod.p1 .ava{width:66px;height:66px;font-size:26px;box-shadow:0 0 0 3px #f6e3a6}
+.pod .pn{font-weight:800;font-size:18px;color:var(--ink);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pod .pe{font-weight:800;font-size:16px;color:var(--teal);font-variant-numeric:tabular-nums}
+.pod.empty{opacity:.6;border-style:dashed;box-shadow:none}
+/* 도전 중 순위판은 조금 작게 */
+#playerScreen.vRun #rankBox{transform:scale(.82);transform-origin:top right}
+#playerScreen.vRun #clock{font-size:min(13vw,32vh)}
 .phPanel{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%}
 .phPanel h2{word-break:keep-all;line-height:1.35}
 .phText{font-size:17px;color:var(--text);word-break:keep-all}
@@ -228,6 +246,7 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
 
   <!-- 준비 -->
   <div id="pReady" class="pMid">
+    <div id="podium"></div>
     <div class="targetBig"><span class="num" id="rTarget">10.00</span>초에 맞춰 멈추세요</div>
     <div class="subNote" id="rTol">±0.10초 안이면 성공이에요</div>
   </div>
@@ -813,7 +832,8 @@ const Player = (function(){
     $('bRun').classList.toggle('hidden', v!=='run');
     $('runHint').classList.toggle('hidden', v!=='run');
     $('bResult').classList.toggle('hidden', v!=='result');
-    $('rankBox').classList.toggle('hidden', v==='run');
+    $('rankBox').classList.toggle('hidden', v==='ready' || v==='lock');
+    $('playerScreen').classList.toggle('vRun', v==='run');
     $('playerScreen').classList.toggle('vResult', v==='result');
     $('resultBadge').classList.toggle('hidden', v!=='result');
     $('resultDetail').classList.toggle('hidden', v!=='result');
@@ -842,7 +862,9 @@ const Player = (function(){
     Audio.unlock();
     last = {no: nextNo(), target: cfg.target, tolerance: cfg.tolerance, decimals: cfg.decimals, offset: cfg.offset, snap: SNAP_MS[cfg.difficulty]||0, hide3: cfg.hide3, reverse: cfg.reverse};
     localNo = last.no;
+    const pR = $('podium').getBoundingClientRect();
     state='run'; setView('run');
+    flyToCorner(pR);
     clock.classList.remove('masked','pop','veiled');
     t0 = performance.now();
     if(cfg.bgm) Audio.start(cfg.volume, cfg.target);
@@ -886,6 +908,19 @@ const Player = (function(){
       if(state==='result') writeStatus({state:'result', no, name:last.name||undefined, target:last.target, elapsedMs:shownMs, success:ok, decimals:dec, at:Date.now()});
     });
     writeStatus({state:'result', no:last.no, target:last.target, elapsedMs:shownMs, success:ok, decimals:dec, at:Date.now()});
+  }
+  /* 시작하면 시상대가 오른쪽 위 순위판 자리로 스르륵 줄어들며 이동해요 */
+  function flyToCorner(pR){
+    if(!pR || !pR.width || (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
+    const box=$('rankBox'); const bR=box.getBoundingClientRect(); if(!bR.width) return;
+    const ghost=$('podium').cloneNode(true); ghost.removeAttribute('id');
+    ghost.style.cssText='position:fixed;margin:0;left:'+pR.left+'px;top:'+pR.top+'px;width:'+pR.width+'px;height:'+pR.height+'px;display:flex;align-items:flex-end;justify-content:center;gap:inherit;z-index:30;pointer-events:none;transform-origin:0 0';
+    ghost.querySelectorAll('.pod').forEach(p=>p.style.animation='none');
+    document.body.append(ghost);
+    const sx=bR.width/pR.width, sy=bR.height/pR.height;
+    const ga=ghost.animate([{transform:'translate(0,0) scale(1)',opacity:1},{transform:`translate(${bR.left-pR.left}px,${bR.top-pR.top}px) scale(${sx},${sy})`,opacity:0}],{duration:650,easing:'cubic-bezier(.4,0,.2,1)'});
+    ga.onfinish=()=>ghost.remove(); setTimeout(()=>ghost.remove(),900);
+    box.animate([{opacity:0,transform:`translate(${pR.left-bR.left}px,${pR.top-bR.top}px) scale(${1/sx},${1/sy})`},{opacity:0,offset:.35},{opacity:1,transform:getComputedStyle(box).transform==='none'?'none':getComputedStyle(box).transform}],{duration:650,easing:'cubic-bezier(.4,0,.2,1)'});
   }
   /* 성공하면 꽃가루가 터져요 */
   function confetti(){
@@ -1024,6 +1059,14 @@ const Player = (function(){
       const b=document.createElement('span'); b.className='nm'; const bt=document.createElement('span'); bt.textContent=r.name ? r.name : userNo(r)+'번 유저'; b.append(avatar(r), bt);
       const c=document.createElement('span'); c.className='er'; c.textContent=fmtErr(r.displayMs!=null ? r.displayMs-Math.round(Number(r.target)*1000) : (r.errorMs||0), r.decimals||dec);
       li.append(a,b,c); ol.append(li); });
+    const pd=$('podium'); pd.textContent='';
+    [1,0,2].forEach(i=>{ const r=top[i]; const c=document.createElement('div'); c.className='pod p'+(i+1)+(r?'':' empty');
+      const pr=document.createElement('div'); pr.className='pr'; pr.textContent=(i+1)+'위';
+      const pn=document.createElement('div'); pn.className='pn'; const pe=document.createElement('div'); pe.className='pe';
+      let av;
+      if(r){ av=avatar(r); pn.textContent=r.name ? r.name : userNo(r)+'번 유저'; pe.textContent=fmtErr(r.displayMs!=null ? r.displayMs-Math.round(Number(r.target)*1000) : (r.errorMs||0), r.decimals||dec)+'초'; }
+      else { av=document.createElement('span'); av.className='ava'; av.textContent='?'; pn.textContent='비어 있어요'; pe.textContent='도전해 보세요'; }
+      c.append(pr, av, pn, pe); pd.append(c); });
     const ok=list.filter(r=>r.success).length;
     const st=$('rkStat'); st.textContent='';
     const b=document.createElement('b'); b.textContent='성공 '+ok+'명'; const i=document.createElement('i'); i.textContent='실패 '+(list.length-ok)+'명';
