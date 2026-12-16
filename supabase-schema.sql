@@ -254,6 +254,36 @@ begin
 end $$;
 grant execute on function public.booth_replace_name(text, text) to anon, authenticated;
 
+-- 프로필 사진 (부스가 끝나면 관리자가 모두 지워요, 12시간 지난 사진은 자동 삭제)
+create table if not exists public.booth_photos (
+  record_id text primary key references public.booth_records(id) on delete cascade,
+  photo text not null check (length(photo) < 80000 and photo like 'data:image/jpeg;base64,%'),
+  created_at timestamptz not null default now()
+);
+alter table public.booth_photos enable row level security;
+create policy booth_photos_read on public.booth_photos for select to anon, authenticated using (true);
+
+create or replace function public.booth_set_photo(p_id text, p_photo text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if p_photo is null or length(p_photo) >= 80000 or p_photo !~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$' then return false; end if;
+  if not exists (select 1 from public.booth_records where id = p_id and created_at > now() - interval '10 minutes') then return false; end if;
+  delete from public.booth_photos where created_at < now() - interval '12 hours';
+  insert into public.booth_photos (record_id, photo) values (p_id, p_photo)
+  on conflict (record_id) do update set photo = excluded.photo, created_at = now();
+  return true;
+end $$;
+
+create or replace function public.booth_clear_photos(p_pin text) returns boolean
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.booth_pin_ok(p_pin) then return false; end if;
+  delete from public.booth_photos where true;
+  return true;
+end $$;
+
+grant execute on function public.booth_set_photo(text, text), public.booth_clear_photos(text) to anon, authenticated;
+
 -- 실시간 알림
 do $$ begin
   begin alter publication supabase_realtime add table public.booth_config;  exception when duplicate_object then null; end;
@@ -261,4 +291,5 @@ do $$ begin
   begin alter publication supabase_realtime add table public.booth_status;  exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.booth_cmd;     exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.booth_devices; exception when duplicate_object then null; end;
+  begin alter publication supabase_realtime add table public.booth_photos;  exception when duplicate_object then null; end;
 end $$;
