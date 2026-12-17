@@ -488,6 +488,50 @@ input.sw:checked::after{left:23px}
   .hero,.quickBar,.rateCard{grid-column:1/-1}
   .hBtns{margin-left:0;flex-direction:row}
 }
+/* 타이머 스튜디오: 스크롤 없이 한 화면 */
+#tab-settings .studio{grid-template-columns:1fr 1fr 1fr 290px;gap:12px}
+#tab-settings .stCol{gap:12px}
+#tab-settings .stCard{padding:12px 16px}
+#tab-settings .stTitle{font-size:16px;margin-bottom:4px}
+#tab-settings .swRow{padding:7px 0;gap:10px}
+#tab-settings .swRow .t{font-size:14px;min-width:0}
+#tab-settings .swRow .t small{font-size:11.5px;line-height:1.35}
+#tab-settings .numIn{height:38px;font-size:16px;width:100px;border-radius:10px}
+#tab-settings .numIn.sm{width:64px}
+#tab-settings .dialRow{gap:12px;margin:2px 0 6px}
+#tab-settings .dial{width:104px;height:104px}
+#tab-settings .dialIn{width:84px;height:84px}
+#tab-settings .dialIn b{font-size:24px}
+#tab-settings .dialIn small{font-size:11px}
+#tab-settings .dialSide{min-width:0;gap:8px}
+#tab-settings .dialSide .chips{gap:5px}
+#tab-settings .dialSide .btn{height:32px;padding:0 11px;font-size:14px}
+#tab-settings .inline{font-size:14px;white-space:nowrap}
+#tab-settings .inline .numIn{width:72px}
+#tab-settings .randRow{font-size:14px;padding:0 0 4px}
+#tab-settings .diffRow .btn{height:32px;padding:0 12px;font-size:14px}
+#tab-settings .hideRow .stepBtn{width:32px;height:32px}
+#tab-settings .hideRow small{font-size:11.5px}
+#tab-settings .hint{font-size:12.5px}
+#tab-settings .btn.sm{height:34px;padding:0 12px;font-size:13px}
+#tab-settings .pvPanel{padding:14px;gap:8px;position:static}
+#tab-settings .pvScreen .big{font-size:34px}
+#tab-settings .qrMini{display:flex;gap:12px;align-items:center}
+#tab-settings .qrPrev{width:78px;height:78px}
+#tab-settings .qrSide{flex:1;min-width:0}
+#tab-settings .urlRow{display:flex;gap:6px;margin-top:8px}
+#tab-settings .urlRow .numIn{flex:1;width:auto;min-width:0;font-size:13px}
+#tab-settings .qrNow{margin-top:4px;word-break:break-all;font-size:11.5px;line-height:1.35}
+#tab-settings .dangerCard{border-color:#f3b4b0}
+#tab-settings .dangerBtns{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 6px}
+#tab-settings .check.sm{font-size:13px;gap:8px}
+#tab-settings .check.sm input[type=checkbox]{width:20px;height:20px;border-radius:6px}
+#tab-settings .check.sm input[type=checkbox]::after{width:5px;height:10px}
+#tab-settings #sDec{width:130px!important;font-size:14px!important}
+/* 화면이 작으면 통째로 줄여서 한 화면에 맞춤 */
+@media (min-width:900px){ #adminScreen.onSettings #adminMain{padding-bottom:14px;gap:12px} #adminScreen.onSettings #adminNav{max-height:100vh} }
+#tab-settings .pvPanel{grid-column:auto}
+@media (max-width:899px){ #tab-settings .studio{grid-template-columns:1fr;width:auto!important;zoom:1!important} }
 /* 패드: 잠금 해제 요청, 골든 타임, 공지, 순위 발표, 카운트다운 */
 .lockIco{width:64px;height:64px;fill:none;stroke:var(--ink);stroke-width:3.5;margin-bottom:4px}
 .reqBtn{margin-top:14px;height:64px;padding:0 34px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);font-size:22px;font-weight:800}
@@ -732,15 +776,35 @@ input.sw:checked::after{left:23px}
             <div class="swRow"><div class="t">소수점</div><select id="sDec" class="numIn" style="width:170px;font-size:15px"><option value="2">2자리 (0.01초)</option><option value="3">3자리 (0.001초)</option></select></div>
           </div>
           <div class="card stCard">
-            <div class="stTitle">소리</div>
+            <div class="stTitle">소리와 이벤트</div>
             <div class="swRow"><div class="t">긴장감 BGM</div><input type="checkbox" class="sw" id="sBgm"></div>
             <div class="swRow col"><div class="t">BGM 종류</div><div class="diffRow" id="bgmChips"></div><input type="hidden" id="sBgmType" value="heart"></div>
-            <div class="swRow"><div class="t">볼륨 <span class="hint" id="volLbl"></span></div><input type="range" id="sVol" min="0" max="100" step="5" style="width:180px;accent-color:var(--teal)"></div>
-            <div class="btnRow"><button class="btn sm" id="previewBgm">BGM 미리 듣기</button></div>
+            <div class="swRow"><div class="t">볼륨 <span class="hint" id="volLbl"></span></div><input type="range" id="sVol" min="0" max="100" step="5" style="width:110px;accent-color:var(--teal)"><button class="btn sm" id="previewBgm">미리 듣기</button></div>
+            <div class="swRow"><div class="t">골든 타임<small id="goldInfo">5분 동안 모든 패드가 쉬움 난이도가 돼요</small></div><button class="btn sm" id="goldenBtn">5분 시작</button></div>
+          </div>
+        </div>
+        <div class="stCol">
+          <div class="card stCard">
+            <div class="stTitle">참여 QR</div>
+            <div class="qrMini">
+              <div class="qrPrev" id="qrPrev"></div>
+              <div class="qrSide">
+                <div class="swRow" style="border-top:none;padding-top:0"><div class="t">참여 QR 켜기<small>패드 왼쪽 위에 QR 아이콘이 떠요</small></div><input type="checkbox" class="sw" id="qrOn"></div>
+              </div>
+            </div>
+            <div class="urlRow"><input id="qrUrlIn" class="numIn" placeholder="QR 주소 (비우면 기본 주소)"><button class="btn sm" id="qrUrlSave">저장</button></div>
+            <div class="hint qrNow" id="qrUrlNow"></div>
           </div>
           <div class="card stCard">
-            <div class="stTitle">이벤트</div>
-            <div class="swRow"><div class="t">골든 타임<small id="goldInfo">5분 동안 모든 패드가 쉬움 난이도가 돼요</small></div><button class="btn sm" id="goldenBtn">5분 시작</button></div>
+            <div class="stTitle">테마와 비밀번호</div>
+            <div class="swRow" style="border-top:none;padding-top:0"><div class="t">테마 <span id="themeNow" class="hint" style="font-weight:700"></span></div><button class="btn sm" type="button" id="themeBtn">바꾸기</button></div>
+            <div class="swRow"><input type="text" inputmode="numeric" id="sPin" maxlength="8" placeholder="새 비밀번호 4~8자리" class="numIn" style="flex:1;width:auto;min-width:0"><button class="btn sm" id="pinSave">바꾸기</button></div>
+          </div>
+          <div class="card stCard dangerCard">
+            <div class="stTitle">데이터 관리</div>
+            <div class="hint">부스가 끝나면 프로필 사진을 꼭 지워 주세요. 초기화는 되돌릴 수 없어요.</div>
+            <div class="dangerBtns"><button class="btn sm danger" id="photoClearBtn">사진 모두 지우기</button><button class="btn sm danger" id="wipeBtn">데이터 전체 초기화</button></div>
+            <label class="check sm"><input type="checkbox" id="wipePin"> 초기화할 때 비밀번호도 0000으로</label>
           </div>
         </div>
         <div class="pvPanel">
@@ -755,36 +819,6 @@ input.sw:checked::after{left:23px}
           <div class="presetAdd"><input id="presetName" maxlength="12" placeholder="묶음 이름"><button class="btn sm" id="presetSave">지금 설정 저장</button></div>
           <div class="autoState" id="autoState"><i></i><span>바꾸면 바로 모든 패드에 적용돼요</span></div>
         </div>
-      </div>
-      <div class="two" style="margin-top:14px">
-        <div class="card stCard">
-          <div class="stTitle">테마</div>
-          <div class="btnRow" style="align-items:center"><span id="themeNow" style="font-weight:700"></span><button class="btn" type="button" id="themeBtn">모든 기기 테마 변경</button></div>
-        </div>
-        <div class="card stCard">
-          <div class="stTitle">관리자 비밀번호</div>
-          <div class="swRow"><div class="t">새 비밀번호<small>적고 "바꾸기"를 누르면 바뀌어요</small></div><input type="text" inputmode="numeric" id="sPin" maxlength="8" placeholder="숫자 4~8자리" class="numIn" style="width:150px"><button class="btn sm" id="pinSave">바꾸기</button></div>
-        </div>
-      </div>
-      <div class="card stCard" style="margin-top:14px">
-        <div class="stTitle">참여 QR</div>
-        <div style="display:flex;gap:18px;align-items:flex-start;flex-wrap:wrap">
-          <div class="qrPrev" id="qrPrev"></div>
-          <div style="flex:1;min-width:260px">
-            <div class="swRow" style="border-top:none;padding-top:0"><div class="t">참여 QR 켜기<small>켜면 패드 왼쪽 위에 QR 아이콘이 떠요. 누르면 "게임에 참여하기"와 큰 QR이 나와요. 바로 적용돼요</small></div><input type="checkbox" class="sw" id="qrOn"></div>
-            <div class="swRow"><div class="t">QR 주소<small>비워 두면 이 사이트의 체험 화면으로 바로 들어가요. 휴대폰으로 들어온 기기는 관리자 화면에 "휴대폰"으로 표시돼요</small></div></div>
-            <div class="btnRow" style="align-items:center"><input id="qrUrlIn" class="numIn" style="flex:1;min-width:220px;width:auto;font-size:14px" placeholder="비워 두면 기본 주소"><button class="btn sm" id="qrUrlSave">주소 저장</button></div>
-            <div class="hint" id="qrUrlNow" style="margin-top:6px;word-break:break-all"></div>
-          </div>
-        </div>
-      </div>
-      <div class="card" style="display:flex;flex-direction:column;gap:14px;margin-top:14px;border-color:#f3b4b0">
-        <div class="cardTitle"><span>데이터 전체 초기화</span></div>
-        <div class="hint">모든 기록을 지우고, 유저 번호를 1번부터 다시 매기고, 타이머 설정을 처음 값(10초, ±0.10초)으로 되돌려요. 체험 탭도 처음 화면으로 돌아가요. 되돌릴 수 없으니 필요하면 먼저 CSV로 내보내 주세요.</div>
-        <label class="check"><input type="checkbox" id="wipePin"> 관리자 비밀번호도 0000으로 되돌리기</label>
-        <div class="btnRow"><button class="btn danger" id="wipeBtn" style="height:56px;font-size:18px;padding:0 28px">데이터 전체 초기화</button>
-          <button class="btn danger" id="photoClearBtn" style="height:56px;font-size:18px;padding:0 28px">프로필 사진만 모두 지우기</button></div>
-        <div class="hint">프로필 사진은 부스가 끝나면 이 버튼(또는 데이터 전체 초기화)으로 모두 지워 주세요. 찍은 지 12시간이 지난 사진은 다음 사진이 올라올 때 자동으로 지워져요.</div>
       </div>
     </section>
 
@@ -1743,7 +1777,29 @@ const Admin = (function(){
     $('aTitle').textContent=titles[t]; $('aSub').textContent=subs[t];
     if(t==='settings' && !formDirty) fillForm();
     renderAll(); renderDevices(); updateWatch();
+    $('adminScreen').classList.toggle('onSettings', t==='settings');
+    if(t==='settings') requestAnimationFrame(fitStudio);
   }
+  /* 타이머 스튜디오는 스크롤 없이 한 화면에 맞춤: 넓이 1120px 이상으로 배치하고 남는 공간에 맞게 통째로 줄여요 */
+  function fitStudio(){
+    const st=document.querySelector('#tab-settings .studio');
+    if(!st || tab!=='settings' || window.innerWidth<900) return;
+    const main=$('adminMain'); const cs=getComputedStyle(main);
+    const availW=main.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+    const w=Math.max(availW,1120);
+    st.style.zoom=1;
+    const top=st.getBoundingClientRect().top - $('adminScreen').getBoundingClientRect().top + $('adminScreen').scrollTop;
+    const availH=window.innerHeight-top-14;
+    const fits=z=>{ st.style.width=Math.max(w, availW/z)+'px'; return st.offsetHeight*z<=availH && Math.max(w, availW/z)*z<=availW+1; };
+    let z=1;
+    if(!fits(1)){ let lo=0.5, hi=1; for(let i=0;i<9;i++){ const m=(lo+hi)/2; if(fits(m)) lo=m; else hi=m; } z=lo; fits(z); }
+    st.style.zoom=z;
+    const lim=window.innerHeight-12;
+    for(let i=0;i<12 && z>0.5 && st.getBoundingClientRect().bottom>lim;i++){ z-=0.015; st.style.width=Math.max(w, availW/z)+'px'; st.style.zoom=z; }
+    $('adminScreen').classList.add('fitSet');
+  }
+  window.addEventListener('resize',()=>requestAnimationFrame(fitStudio));
+  setInterval(()=>{ if(entered && tab==='settings') fitStudio(); },800);
   document.querySelectorAll('#adminNav button[data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
   document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.goto)));
 
