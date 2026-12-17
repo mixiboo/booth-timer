@@ -542,6 +542,20 @@ input.sw:checked::after{left:23px}
 .rsHint{text-align:center;color:var(--muted);font-size:14px;margin-top:12px}
 #clock.cd{font-size:min(30vw,48vh)!important;color:var(--red)}
 .streakTag{display:inline-block;margin-top:6px;background:linear-gradient(90deg,#f7d046,#f0a81e);color:#4a3000;border-radius:999px;padding:4px 14px;font-weight:900;font-size:clamp(16px,2vw,22px)}
+.applyToast{position:fixed;right:22px;bottom:22px;z-index:61;display:flex;align-items:center;gap:12px;background:var(--card);color:var(--text);border:1px solid var(--line);border-left:5px solid var(--green);border-radius:16px;padding:13px 18px 13px 14px;box-shadow:0 14px 36px rgba(20,40,45,.18);max-width:min(420px,88vw)}
+.applyToast.in{animation:atIn .4s cubic-bezier(.2,1.2,.4,1) both}
+.applyToast.bump{animation:atBump .35s ease}
+.applyToast.out{animation:atOut .42s cubic-bezier(.5,0,.8,.3) forwards}
+@keyframes atIn{from{opacity:0;transform:translateX(40px)}to{opacity:1;transform:none}}
+@keyframes atBump{50%{transform:scale(1.03)}}
+@keyframes atOut{to{opacity:0;transform:translateX(120%)}}
+.atIc{width:30px;height:30px;border-radius:50%;background:var(--green);display:grid;place-items:center;flex:none}
+.atIc svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.atTx b{display:block;font-size:15px}
+.atTx small{display:block;font-size:12px;color:var(--muted);margin-top:2px}
+.autoState{font-size:13px;color:#d8e6e7;display:flex;align-items:center;gap:8px}
+.autoState i{width:8px;height:8px;border-radius:50%;background:#5ee08f;flex:none}
+.autoState.busy i{background:#f7d046;animation:goldPulse 1s infinite}
 .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);animation:toastIn .35s cubic-bezier(.2,1.3,.4,1) both;background:var(--teal);color:#fff;padding:14px 22px;border-radius:14px;font-weight:700;z-index:60}
 </style>
 </head>
@@ -730,7 +744,7 @@ input.sw:checked::after{left:23px}
           </div>
         </div>
         <div class="pvPanel">
-          <div class="pvHead">패드 미리보기<small>저장 전 모습</small></div>
+          <div class="pvHead">패드 미리보기<small>실시간 적용</small></div>
           <div class="pvScreen" id="pvScreen"></div>
           <div class="pvTabs" id="pvTabs"><button data-pv="ready" class="on">준비</button><button data-pv="run">진행 중</button><button data-pv="result">결과</button></div>
           <div class="pvChanges" id="pvChanges"></div>
@@ -739,7 +753,7 @@ input.sw:checked::after{left:23px}
           <div class="pvLbl">설정 묶음</div>
           <div class="presetList" id="presetList"></div>
           <div class="presetAdd"><input id="presetName" maxlength="12" placeholder="묶음 이름"><button class="btn sm" id="presetSave">지금 설정 저장</button></div>
-          <div class="pvBtns"><button class="btn primary" id="saveBtn">모든 패드에 적용</button><button class="btn ghost" id="revertBtn">되돌리기</button></div>
+          <div class="autoState" id="autoState"><i></i><span>바꾸면 바로 모든 패드에 적용돼요</span></div>
         </div>
       </div>
       <div class="two" style="margin-top:14px">
@@ -749,7 +763,7 @@ input.sw:checked::after{left:23px}
         </div>
         <div class="card stCard">
           <div class="stTitle">관리자 비밀번호</div>
-          <div class="swRow"><div class="t">새 비밀번호<small>바꿀 때만 숫자 4~8자리, 저장하면 바뀌어요</small></div><input type="text" inputmode="numeric" id="sPin" maxlength="8" placeholder="비워 두면 그대로" class="numIn" style="width:170px"></div>
+          <div class="swRow"><div class="t">새 비밀번호<small>적고 "바꾸기"를 누르면 바뀌어요</small></div><input type="text" inputmode="numeric" id="sPin" maxlength="8" placeholder="숫자 4~8자리" class="numIn" style="width:150px"><button class="btn sm" id="pinSave">바꾸기</button></div>
         </div>
       </div>
       <div class="card stCard" style="margin-top:14px">
@@ -2085,17 +2099,32 @@ const Admin = (function(){
   $('noticeText').addEventListener('keydown', e=>{ if(e.key==='Enter') $('noticeOk').click(); });
 
   let cfgBusy=false;
-  async function saveCfg(patch, msg){
-    if(cfgBusy) return false; cfgBusy=true;
-    try{ const newPin = patch.newPin || null; const p = Object.assign({}, patch); delete p.newPin;
-      const next = sanitizeCfg(Object.assign({}, cfg, p));
-      const res = await adminRpc('booth_save_config',{p_cfg:next, p_new_pin:newPin});
-      if(res.error || !res.data) throw new Error('fail');
-      if(newPin) adminPin=newPin;
-      cfg = next; LS.set('cfgCache', cfg); listeners.cfg.forEach(f=>f());
-      if(msg) toast(msg); return true; }
-    catch(e){ toast('저장하지 못했어요'); return false; }
-    finally{ cfgBusy=false; }
+  /* 설정 저장: 순서대로 하나씩 저장해요 (빠르게 여러 번 바꿔도 빠짐없이 반영돼요) */
+  let cfgChain=Promise.resolve();
+  function saveCfg(patch, msg, plain){
+    const run=async()=>{
+      try{ const newPin = patch.newPin || null; const p = Object.assign({}, patch); delete p.newPin;
+        const next = sanitizeCfg(Object.assign({}, cfg, p));
+        const res = await adminRpc('booth_save_config',{p_cfg:next, p_new_pin:newPin});
+        if(res.error || !res.data) throw new Error('fail');
+        if(newPin) adminPin=newPin;
+        cfg = next; LS.set('cfgCache', cfg); listeners.cfg.forEach(f=>f());
+        if(plain){ if(msg) toast(msg); } else applyToast(msg);
+        return true; }
+      catch(e){ toast('저장하지 못했어요. 인터넷 연결을 확인해 주세요'); return false; }
+    };
+    const pr=cfgChain.then(run, run); cfgChain=pr.catch(()=>{}); return pr;
+  }
+  /* 오른쪽 아래 알림: "실시간으로 패드에 적용되었습니다" (3초 뒤 오른쪽으로 사라져요) */
+  let atEl=null, atT=0, atT2=0;
+  function applyToast(detail){
+    if(!atEl){ atEl=el('div','applyToast'); const ic=el('span','atIc'); ic.innerHTML='<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>'; const tx=el('div','atTx'); tx.append(el('b',null,'실시간으로 패드에 적용되었습니다'), el('small')); atEl.append(ic, tx); }
+    atEl.querySelector('small').textContent = detail||'';
+    atEl.querySelector('small').style.display = detail ? '' : 'none';
+    if(atT) clearTimeout(atT); if(atT2) clearTimeout(atT2);
+    if(!atEl.isConnected || atEl.classList.contains('out')){ atEl.classList.remove('out'); atEl.remove(); document.body.append(atEl); atEl.classList.remove('in'); void atEl.offsetWidth; atEl.classList.add('in'); }
+    else { atEl.classList.remove('bump'); void atEl.offsetWidth; atEl.classList.add('bump'); }
+    atT=setTimeout(()=>{ atEl.classList.add('out'); atT2=setTimeout(()=>{ atEl.remove(); atEl.classList.remove('out'); }, 450); }, 3000);
   }
   $('cmdReset').onclick=()=>sendCmd('reset', {}, '모든 패드를 처음 화면으로 보냈어요');
   $('devClear').onclick=async()=>{
@@ -2137,13 +2166,14 @@ const Admin = (function(){
   /* ---------- B. 타이머 스튜디오 ---------- */
   let hideSecForm=3, pvMode='ready';
   function fillForm(src){
-    const c=src||cfg;
-    $('sTarget').value=c.target; $('sTol').value=c.tolerance; $('sDec').value=String(c.decimals);
+    const c=src||cfg, act=document.activeElement;
+    const setV=(id,v)=>{ if($(id)!==act) $(id).value=v; };
+    setV('sTarget',c.target); setV('sTol',c.tolerance); setV('sDec',String(c.decimals));
     $('sVol').value=Math.round(c.volume*100); $('volLbl').textContent=Math.round(c.volume*100)+'%';
     $('sDiff').value=c.difficulty; $('sBgmType').value=c.bgmType;
     $('sBgm').checked=c.bgm; $('sHide3').checked=c.hide3; hideSecForm=c.hideSec; $('sReverse').checked=c.reverse;
-    $('sCount').checked=c.countdown; $('sRand').checked=c.randTarget; $('sRandMin').value=c.randMin; $('sRandMax').value=c.randMax; $('sStreak').checked=c.streak;
-    if(!src){ $('sPin').value=''; formDirty=false; }
+    $('sCount').checked=c.countdown; $('sRand').checked=c.randTarget; setV('sRandMin',c.randMin); setV('sRandMax',c.randMax); $('sStreak').checked=c.streak;
+    if(!src){ formDirty=false; }
     renderDiff(); renderBgm(); showThemeNow(); renderChips(); renderPresets(); updateRangeHint();
   }
   function renderChips(){
@@ -2175,9 +2205,8 @@ const Admin = (function(){
     /* 바뀐 설정 */
     const ch=PRESET_KEYS.filter(k=>JSON.stringify(f[k])!==JSON.stringify(cfg[k]));
     const box=$('pvChanges'); box.textContent='';
-    if(!ch.length && !$('sPin').value){ box.append('바뀐 설정이 없어요. 지금 패드와 같아요.'); }
-    else { box.append('바뀐 설정 ', el('b',null,(ch.length+($('sPin').value?1:0))+'개')); ch.slice(0,6).forEach(k=>{ box.append(document.createElement('br'), '· '+CH_LBL[k]+' '+chVal(k,cfg[k])+' → '+chVal(k,f[k])); }); if(ch.length>6) box.append(document.createElement('br'),'· 외 '+(ch.length-6)+'개'); if($('sPin').value) box.append(document.createElement('br'),'· 관리자 비밀번호 바꾸기'); }
-    $('saveBtn').classList.toggle('dirty', ch.length>0 || !!$('sPin').value);
+    if(!ch.length){ box.append('지금 패드와 같은 설정이에요.'); }
+    else { box.append('적용할 설정 ', el('b',null,ch.length+'개')); ch.slice(0,6).forEach(k=>{ box.append(document.createElement('br'), '· '+CH_LBL[k]+' '+chVal(k,cfg[k])+' → '+chVal(k,f[k])); }); }
     renderPreview(f);
   }
   function renderPreview(f){
@@ -2202,14 +2231,14 @@ const Admin = (function(){
   }
   document.querySelectorAll('#pvTabs button').forEach(b=>b.addEventListener('click',()=>{ pvMode=b.dataset.pv; document.querySelectorAll('#pvTabs button').forEach(x=>x.classList.toggle('on',x===b)); updateRangeHint(); }));
   function renderHide(f){
-    const mx=hideMax(f.randTarget?f.randMin:f.target); hideSecForm=f.hideSec;
-    $('hideVal').textContent=hideSecForm+'초'; $('hideRange').textContent='1초 ~ '+mx+'초 (목표 '+(f.randTarget?f.randMin:+f.target)+'초 기준)';
-    $('hideMinus').disabled=hideSecForm<=1; $('hidePlus').disabled=hideSecForm>=mx;
+    const mx=hideMax(f.randTarget?f.randMin:f.target); const hv=f.hideSec;
+    $('hideVal').textContent=hv+'초'; $('hideRange').textContent='1초 ~ '+mx+'초 (목표 '+(f.randTarget?f.randMin:+f.target)+'초 기준)';
+    $('hideMinus').disabled=hv<=1; $('hidePlus').disabled=hv>=mx;
     $('hideRow').classList.toggle('off', !f.hide3);
-    $('hideSmall').textContent='켜면 시작하고 '+hideSecForm+'초가 지나면 숫자가 가려져요';
+    $('hideSmall').textContent='켜면 시작하고 '+hv+'초가 지나면 숫자가 가려져요';
   }
-  $('hideMinus').onclick=()=>{ hideSecForm=Math.max(1,hideSecForm-1); formDirty=true; updateRangeHint(); };
-  $('hidePlus').onclick=()=>{ hideSecForm=hideSecForm+1; formDirty=true; updateRangeHint(); };
+  $('hideMinus').onclick=()=>{ hideSecForm=Math.max(1,formCfg().hideSec-1); formDirty=true; updateRangeHint(); };
+  $('hidePlus').onclick=()=>{ hideSecForm=formCfg().hideSec+1; formDirty=true; updateRangeHint(); };
   function renderDiff(){
     const box=$('diffChips'); box.textContent=''; const cur=$('sDiff').value;
     ['easy','normal','hard'].forEach(k=>{ const b=el('button','btn'+(cur===k?' on':''), DIFF_LBL[k]); b.type='button';
@@ -2220,24 +2249,49 @@ const Admin = (function(){
     Object.keys(BGM_TYPES).forEach(k=>{ const b=el('button','btn'+(cur===k?' on':''), BGM_TYPES[k]); b.type='button';
       b.onclick=()=>{ $('sBgmType').value=k; formDirty=true; renderBgm(); updateRangeHint(); }; box.append(b); });
   }
-  ['sTarget','sTol','sDec','sVol','sPin','sBgm','sHide3','sReverse','sCount','sRand','sRandMin','sRandMax','sStreak'].forEach(id=>$(id).addEventListener('input',()=>{ formDirty=true; if(id==='sVol') $('volLbl').textContent=$('sVol').value+'%'; if(id==='sTarget') renderChips(); updateRangeHint(); }));
+  ['sTarget','sTol','sDec','sVol','sBgm','sHide3','sReverse','sCount','sRand','sRandMin','sRandMax','sStreak'].forEach(id=>$(id).addEventListener('input',()=>{ formDirty=true; if(id==='sVol') $('volLbl').textContent=$('sVol').value+'%'; if(id==='sTarget') renderChips(); updateRangeHint(); }));
   ['sBgm','sHide3','sReverse','sCount','sRand','sStreak','sDec'].forEach(id=>$(id).addEventListener('change',()=>{ formDirty=true; updateRangeHint(); }));
-  $('saveBtn').onclick=async()=>{
-    const f=readForm();
-    if(!(f.target>0)){ toast('목표 시간을 확인해 주세요'); return; }
-    const sb2=$('saveBtn'), orig='모든 패드에 적용'; sb2.disabled=true; sb2.textContent='적용 중…';
-    const okSave = await saveCfg(f, '모든 패드에 적용했어요');
-    sb2.disabled=false;
-    if(okSave){ formDirty=false; $('sPin').value=''; sb2.textContent='적용했어요'; setTimeout(()=>{ sb2.textContent=orig; },1600); updateRangeHint(); }
-    else sb2.textContent=orig;
+  /* 바꾸면 바로 적용: 마지막으로 만진 뒤 0.5초가 지나면 저장해요 (숫자 칸은 다 적을 때까지 1초 기다려요) */
+  let autoT=0;
+  function autoState(txt, busy){ const a=$('autoState'); a.classList.toggle('busy', !!busy); a.querySelector('span').textContent=txt; }
+  function formValid(){
+    const n=id=>$(id).value.trim()!=='' && isFinite(Number($(id).value));
+    return n('sTarget') && Number($('sTarget').value)>0 && n('sTol') && n('sRandMin') && n('sRandMax');
+  }
+  function scheduleAuto(delay){
+    if(autoT) clearTimeout(autoT);
+    autoState('곧 적용해요…', true);
+    autoT=setTimeout(async()=>{
+      autoT=0;
+      if(!formValid()){ autoState('숫자를 다 적으면 바로 적용돼요', true); return; }
+      const f=readForm(); delete f.newPin;
+      const next=sanitizeCfg(Object.assign({}, cfg, f));
+      const ch=PRESET_KEYS.filter(k=>JSON.stringify(next[k])!==JSON.stringify(cfg[k]));
+      if(!ch.length){ formDirty=false; autoState('바꾸면 바로 모든 패드에 적용돼요'); return; }
+      autoState('적용하는 중…', true);
+      const ok=await saveCfg(f, ch.slice(0,3).map(k=>CH_LBL[k]+' '+chVal(k,next[k])).join(' · ')+(ch.length>3?' 외 '+(ch.length-3)+'개':''));
+      if(ok && !autoT){ formDirty=false; const d=new Date(); autoState('적용됐어요 · '+d.getHours()+'시 '+String(d.getMinutes()).padStart(2,'0')+'분 '+String(d.getSeconds()).padStart(2,'0')+'초'); updateRangeHint(); }
+      else if(!ok) autoState('적용하지 못했어요. 다시 바꿔 보세요', true);
+    }, delay||500);
+  }
+  const studioEl=document.querySelector('#tab-settings .studio');
+  ['click','input','change'].forEach(ev=>studioEl.addEventListener(ev, e=>{
+    if(e.target.closest('.pvPanel')) return;
+    if(!formDirty) return;
+    const num = e.type==='input' && e.target.matches('input[type=number]');
+    scheduleAuto(num ? 1000 : 500);
+  }));
+  $('pinSave').onclick=async()=>{
+    const v=$('sPin').value.replace(/\D/g,'');
+    if(!/^\d{4,8}$/.test(v)){ toast('비밀번호는 숫자 4~8자리로 적어 주세요'); return; }
+    if(await saveCfg({newPin:v}, '관리자 비밀번호를 바꿨어요', true)) $('sPin').value='';
   };
-  $('revertBtn').onclick=()=>{ fillForm(); toast('지금 패드 설정으로 되돌렸어요'); };
-  /* 설정 묶음: 지금 폼을 이름 붙여 저장하고, 누르면 폼에 불러와요 (적용은 "모든 패드에 적용") */
+  /* 설정 묶음: 지금 설정을 이름 붙여 저장하고, 누르면 바로 모든 패드에 적용해요 */
   function renderPresets(){
     const box=$('presetList'); box.textContent='';
     if(!cfg.presets.length) box.append(el('span','pvLbl','아직 저장한 묶음이 없어요'));
     cfg.presets.forEach((p,i)=>{ const w=el('span','preset'); const b=el('button',null,p.name); b.type='button';
-      b.onclick=()=>{ fillForm(sanitizeCfg(Object.assign({}, cfg, p.data))); formDirty=true; updateRangeHint(); toast('"'+p.name+'" 묶음을 불러왔어요. 적용하려면 "모든 패드에 적용"을 눌러 주세요'); };
+      b.onclick=()=>{ if(autoT){ clearTimeout(autoT); autoT=0; } saveCfg(Object.assign({}, p.data), '"'+p.name+'" 묶음을 적용했어요').then(ok=>{ if(ok){ formDirty=false; fillForm(); } }); };
       const x=el('button','x','×'); x.type='button'; x.setAttribute('aria-label', p.name+' 지우기');
       x.onclick=()=>saveCfg({presets:cfg.presets.filter((_,j)=>j!==i)}, '"'+p.name+'" 묶음을 지웠어요');
       w.append(b,x); box.append(w); });
