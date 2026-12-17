@@ -488,50 +488,27 @@ input.sw:checked::after{left:23px}
   .hero,.quickBar,.rateCard{grid-column:1/-1}
   .hBtns{margin-left:0;flex-direction:row}
 }
-/* 타이머 스튜디오: 스크롤 없이 한 화면 */
-#tab-settings .studio{grid-template-columns:1fr 1fr 1fr 290px;gap:12px}
-#tab-settings .stCol{gap:12px}
-#tab-settings .stCard{padding:12px 16px}
-#tab-settings .stTitle{font-size:16px;margin-bottom:4px}
-#tab-settings .swRow{padding:7px 0;gap:10px}
-#tab-settings .swRow .t{font-size:14px;min-width:0}
-#tab-settings .swRow .t small{font-size:11.5px;line-height:1.35}
-#tab-settings .numIn{height:38px;font-size:16px;width:100px;border-radius:10px}
-#tab-settings .numIn.sm{width:64px}
-#tab-settings .dialRow{gap:12px;margin:2px 0 6px}
-#tab-settings .dial{width:104px;height:104px}
-#tab-settings .dialIn{width:84px;height:84px}
-#tab-settings .dialIn b{font-size:24px}
-#tab-settings .dialIn small{font-size:11px}
-#tab-settings .dialSide{min-width:0;gap:8px}
-#tab-settings .dialSide .chips{gap:5px}
-#tab-settings .dialSide .btn{height:32px;padding:0 11px;font-size:14px}
-#tab-settings .inline{font-size:14px;white-space:nowrap}
-#tab-settings .inline .numIn{width:72px}
-#tab-settings .randRow{font-size:14px;padding:0 0 4px}
-#tab-settings .diffRow .btn{height:32px;padding:0 12px;font-size:14px}
-#tab-settings .hideRow .stepBtn{width:32px;height:32px}
-#tab-settings .hideRow small{font-size:11.5px}
-#tab-settings .hint{font-size:12.5px}
-#tab-settings .btn.sm{height:34px;padding:0 12px;font-size:13px}
-#tab-settings .pvPanel{padding:14px;gap:8px;position:static}
-#tab-settings .pvScreen .big{font-size:34px}
-#tab-settings .qrMini{display:flex;gap:12px;align-items:center}
-#tab-settings .qrPrev{width:78px;height:78px}
+/* 타이머 스튜디오 배치 + 관리자 화면은 페이지 고정, 오른쪽 영역 안에서만 스크롤 */
+#tab-settings .studio{grid-template-columns:1fr 1fr 320px}
+#tab-settings .stCol3{grid-column:1/3;display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;align-items:start}
+#tab-settings .pvPanel{grid-column:3;grid-row:1/3}
+#tab-settings .qrMini{display:flex;gap:14px;align-items:center}
+#tab-settings .qrPrev{width:96px;height:96px}
 #tab-settings .qrSide{flex:1;min-width:0}
+#tab-settings .qrSide .swRow .t{min-width:0}
 #tab-settings .urlRow{display:flex;gap:6px;margin-top:8px}
-#tab-settings .urlRow .numIn{flex:1;width:auto;min-width:0;font-size:13px}
-#tab-settings .qrNow{margin-top:4px;word-break:break-all;font-size:11.5px;line-height:1.35}
+#tab-settings .urlRow .numIn{flex:1;width:auto;min-width:0;font-size:14px}
+#tab-settings .qrNow{margin-top:6px;word-break:break-all;font-size:12px}
 #tab-settings .dangerCard{border-color:#f3b4b0}
-#tab-settings .dangerBtns{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 6px}
-#tab-settings .check.sm{font-size:13px;gap:8px}
-#tab-settings .check.sm input[type=checkbox]{width:20px;height:20px;border-radius:6px}
-#tab-settings .check.sm input[type=checkbox]::after{width:5px;height:10px}
-#tab-settings #sDec{width:130px!important;font-size:14px!important}
-/* 화면이 작으면 통째로 줄여서 한 화면에 맞춤 */
-@media (min-width:900px){ #adminScreen.onSettings #adminMain{padding-bottom:14px;gap:12px} #adminScreen.onSettings #adminNav{max-height:100vh} }
-#tab-settings .pvPanel{grid-column:auto}
-@media (max-width:899px){ #tab-settings .studio{grid-template-columns:1fr;width:auto!important;zoom:1!important} }
+#tab-settings .dangerBtns{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0 8px}
+#tab-settings .check.sm{font-size:14px}
+@media (min-width:900px){
+  #adminScreen{overflow:hidden;flex-wrap:nowrap}
+  #adminNav{overflow-y:auto}
+  #adminMain{height:100%;overflow-y:auto;overscroll-behavior:contain}
+}
+@media (max-width:1180px){ #tab-settings .studio{grid-template-columns:1fr 1fr} #tab-settings .stCol3,#tab-settings .pvPanel{grid-column:1/-1;grid-row:auto} }
+@media (max-width:820px){ #tab-settings .studio{grid-template-columns:1fr} }
 /* 패드: 잠금 해제 요청, 골든 타임, 공지, 순위 발표, 카운트다운 */
 .lockIco{width:64px;height:64px;fill:none;stroke:var(--ink);stroke-width:3.5;margin-bottom:4px}
 .reqBtn{margin-top:14px;height:64px;padding:0 34px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);font-size:22px;font-weight:800}
@@ -779,11 +756,12 @@ input.sw:checked::after{left:23px}
             <div class="stTitle">소리와 이벤트</div>
             <div class="swRow"><div class="t">긴장감 BGM</div><input type="checkbox" class="sw" id="sBgm"></div>
             <div class="swRow col"><div class="t">BGM 종류</div><div class="diffRow" id="bgmChips"></div><input type="hidden" id="sBgmType" value="heart"></div>
-            <div class="swRow"><div class="t">볼륨 <span class="hint" id="volLbl"></span></div><input type="range" id="sVol" min="0" max="100" step="5" style="width:110px;accent-color:var(--teal)"><button class="btn sm" id="previewBgm">미리 듣기</button></div>
+            <div class="swRow"><div class="t">볼륨 <span class="hint" id="volLbl"></span></div><input type="range" id="sVol" min="0" max="100" step="5" style="width:180px;accent-color:var(--teal)"></div>
+            <div class="btnRow"><button class="btn sm" id="previewBgm">BGM 미리 듣기</button></div>
             <div class="swRow"><div class="t">골든 타임<small id="goldInfo">5분 동안 모든 패드가 쉬움 난이도가 돼요</small></div><button class="btn sm" id="goldenBtn">5분 시작</button></div>
           </div>
         </div>
-        <div class="stCol">
+        <div class="stCol3">
           <div class="card stCard">
             <div class="stTitle">참여 QR</div>
             <div class="qrMini">
@@ -1777,29 +1755,8 @@ const Admin = (function(){
     $('aTitle').textContent=titles[t]; $('aSub').textContent=subs[t];
     if(t==='settings' && !formDirty) fillForm();
     renderAll(); renderDevices(); updateWatch();
-    $('adminScreen').classList.toggle('onSettings', t==='settings');
-    if(t==='settings') requestAnimationFrame(fitStudio);
+    $('adminMain').scrollTop=0;
   }
-  /* 타이머 스튜디오는 스크롤 없이 한 화면에 맞춤: 넓이 1120px 이상으로 배치하고 남는 공간에 맞게 통째로 줄여요 */
-  function fitStudio(){
-    const st=document.querySelector('#tab-settings .studio');
-    if(!st || tab!=='settings' || window.innerWidth<900) return;
-    const main=$('adminMain'); const cs=getComputedStyle(main);
-    const availW=main.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
-    const w=Math.max(availW,1120);
-    st.style.zoom=1;
-    const top=st.getBoundingClientRect().top - $('adminScreen').getBoundingClientRect().top + $('adminScreen').scrollTop;
-    const availH=window.innerHeight-top-14;
-    const fits=z=>{ st.style.width=Math.max(w, availW/z)+'px'; return st.offsetHeight*z<=availH && Math.max(w, availW/z)*z<=availW+1; };
-    let z=1;
-    if(!fits(1)){ let lo=0.5, hi=1; for(let i=0;i<9;i++){ const m=(lo+hi)/2; if(fits(m)) lo=m; else hi=m; } z=lo; fits(z); }
-    st.style.zoom=z;
-    const lim=window.innerHeight-12;
-    for(let i=0;i<12 && z>0.5 && st.getBoundingClientRect().bottom>lim;i++){ z-=0.015; st.style.width=Math.max(w, availW/z)+'px'; st.style.zoom=z; }
-    $('adminScreen').classList.add('fitSet');
-  }
-  window.addEventListener('resize',()=>requestAnimationFrame(fitStudio));
-  setInterval(()=>{ if(entered && tab==='settings') fitStudio(); },800);
   document.querySelectorAll('#adminNav button[data-tab]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
   document.querySelectorAll('[data-goto]').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.goto)));
 
