@@ -297,3 +297,16 @@ do $$ begin
   begin alter publication supabase_realtime add table public.booth_devices; exception when duplicate_object then null; end;
   begin alter publication supabase_realtime add table public.booth_photos;  exception when duplicate_object then null; end;
 end $$;
+
+-- ===== 학번 인증 (12-17) =====
+-- 명단(booth_students)은 개인정보라 이 파일에 넣지 않고 서버에만 넣었어요.
+create table if not exists public.booth_students (no text primary key, name text not null);
+alter table public.booth_students enable row level security;
+create table if not exists public.booth_admin_sessions (
+  token text primary key, no text not null,
+  created_at timestamptz not null default now(), expires_at timestamptz not null);
+alter table public.booth_admin_sessions enable row level security;
+-- booth_secret_ok: 진짜 비밀번호만 / booth_pin_ok: 비밀번호 또는 12시간짜리 학번 인증 토큰
+-- booth_student_login(p_no, p_name) -> {token,no,name} 또는 null
+-- booth_save_config: 비밀번호 바꾸기는 진짜 비밀번호로 들어온 경우만
+-- (정의는 마이그레이션 booth_student_auth_funcs 참고)
