@@ -162,6 +162,9 @@ language sql immutable set search_path = public as $$
   select nullif(left(btrim(regexp_replace(coalesce(p,''), '[[:cntrl:]]', '', 'g')), 12), '');
 $$;
 
+-- 기록한 패드 번호
+alter table public.booth_records add column if not exists pad int;
+
 create or replace function public.booth_add_record(p_id text, p_rec jsonb) returns int
 language plpgsql security definer set search_path = public as $$
 declare v_no int; v_exist int;
@@ -171,7 +174,7 @@ begin
   if v_exist is not null then return v_exist; end if;
   perform pg_advisory_xact_lock(424242);
   select coalesce(max(no), 0) + 1 into v_no from public.booth_records;
-  insert into public.booth_records (id, no, target, tolerance, decimals, elapsed_ms, raw_ms, error_ms, success, at, name, display_ms)
+  insert into public.booth_records (id, no, target, tolerance, decimals, elapsed_ms, raw_ms, error_ms, success, at, name, display_ms, pad)
   values (
     p_id, v_no,
     least(greatest((p_rec->>'target')::numeric, 0.1), 600),
@@ -183,7 +186,8 @@ begin
     coalesce((p_rec->>'success')::boolean, false),
     coalesce((p_rec->>'at')::bigint, (extract(epoch from now()) * 1000)::bigint),
     public.booth_clean_name(p_rec->>'name'),
-    least(greatest((p_rec->>'displayMs')::int, 0), 36000000)
+    least(greatest((p_rec->>'displayMs')::int, 0), 36000000),
+    case when (p_rec->>'pad') ~ '^[0-9]{1,4}$' then (p_rec->>'pad')::int else null end
   );
   return v_no;
 end $$;
