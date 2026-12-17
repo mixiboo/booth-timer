@@ -334,6 +334,9 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
 .kpi{padding:14px 18px}
 .kpi .kVal{font-size:30px;font-family:Manrope,'Noto Sans KR',sans-serif}
 .kVal.ok{color:var(--green)} .kVal.gold{color:#c9930a}
+.liveFlash{animation:liveFlash 1s ease}
+@keyframes liveFlash{0%{text-shadow:0 0 0 rgba(31,138,82,0)}25%{text-shadow:0 0 14px rgba(31,138,82,.55);transform:scale(1.04)}100%{text-shadow:none;transform:none}}
+.kVal.liveFlash,.hStat b.liveFlash{display:inline-block}
 .kSub{font-size:12px;color:var(--muted);margin-top:2px;min-height:16px}
 /* 잠금 해제 요청 / 골든 타임 띠 */
 #reqBar{display:flex;flex-direction:column;gap:8px}
@@ -1738,6 +1741,19 @@ const Admin = (function(){
   function curList(){ const l = cfg.randTarget ? records.slice() : records.filter(r=>Number(r.target)===Number(cfg.target)); return l; }
   function topOf(list){ return list.slice().sort((a,b)=>Math.abs(a.errorMs)-Math.abs(b.errorMs) || a.at-b.at); }
 
+  /* 실시간 숫자: 값이 바뀌면 이전 값에서 새 값으로 0.6초 동안 굴러가고 살짝 반짝여요 */
+  function liveNum(e, v, dec, unit){
+    if(v==null){ e.textContent='-'; e.dataset.v=''; return; }
+    const prev = e.dataset.v==='' || e.dataset.v==null ? null : Number(e.dataset.v);
+    e.dataset.v = v;
+    if(prev==null || Math.abs(prev-v) < 1e-9 || document.visibilityState==='hidden'){ e.textContent=v.toFixed(dec)+unit; return; }
+    if(e._raf) cancelAnimationFrame(e._raf);
+    const t0=performance.now();
+    const step=()=>{ const k=Math.min(1,(performance.now()-t0)/600), ease=1-Math.pow(1-k,3);
+      e.textContent=(prev+(v-prev)*ease).toFixed(dec)+unit; if(k<1) e._raf=requestAnimationFrame(step); else e._raf=0; };
+    step();
+    e.classList.remove('liveFlash'); void e.offsetWidth; e.classList.add('liveFlash');
+  }
   /* ---------- A. 컨트롤 센터 ---------- */
   function renderKpi(){
     const n=records.length, ok=records.filter(r=>r.success).length, hourAgo=Date.now()-3600000;
@@ -1745,11 +1761,11 @@ const Admin = (function(){
     $('kCountSub').textContent = '지난 1시간 +'+records.filter(r=>r.at>hourAgo).length;
     $('kRate').textContent = n? Math.round(ok/n*100)+'%' : '-';
     $('kRateSub').textContent = ok+'명 성공';
-    $('kAvg').textContent = n? (records.reduce((a,r)=>a+Math.abs(r.errorMs||0),0)/n/1000).toFixed(cfg.decimals)+'초' : '-';
+    liveNum($('kAvg'), n ? records.reduce((a,r)=>a+Math.abs(r.errorMs||0),0)/n/1000 : null, cfg.decimals, '초');
     const recent=records.slice(0,10), older=records.slice(10,20);
     const avg=l=>l.length? l.reduce((a,r)=>a+Math.abs(r.errorMs||0),0)/l.length : null;
     const a1=avg(recent), a2=avg(older);
-    $('kAvgSub').textContent = (a1!=null && a2!=null) ? (a1<a2 ? '최근 10명은 더 가까워요' : '최근 10명은 조금 멀어요') : '';
+    $('kAvgSub').textContent = n ? '실시간 · 최근 10명 '+(a1/1000).toFixed(cfg.decimals)+'초'+(a2!=null ? (a1<a2 ? ' (더 가까워졌어요)' : ' (조금 멀어졌어요)') : '') : '기록이 들어오면 바로 계산해요';
     const best=topOf(curList())[0];
     $('kBest').textContent = best ? fmtSec(shownMs(best)/1000, clampDec(best.decimals))+'초' : '-';
     $('kBestSub').textContent = best ? who(best)+' · '+timeStr(best.at) : (cfg.randTarget?'랜덤 목표':'목표 '+fmtSec(cfg.target,cfg.decimals)+'초');
@@ -1861,7 +1877,7 @@ const Admin = (function(){
     $('lvSub').textContent = (cfg.randTarget?'랜덤 목표 · ':'')+'±'+fmtSec(cfg.tolerance,dec)+' · '+DIFF_LBL[effDiff()]+(goldenOn()?' (골든 타임)':'')+(cfg.locked?' · 잠금 중':'');
     $('lvCount').textContent=n; $('lvOk').textContent=ok+'명';
     $('lvRate').textContent = n? Math.round(ok/n*100)+'%' : '-';
-    $('lvAvg').textContent = n? (records.reduce((a,r)=>a+Math.abs(r.errorMs||0),0)/n/1000).toFixed(dec)+'초' : '-';
+    liveNum($('lvAvg'), n ? records.reduce((a,r)=>a+Math.abs(r.errorMs||0),0)/n/1000 : null, dec, '초');
     /* 멈춘 시간 분포 (지금 목표 기준, 오차 0.05초 칸) */
     let list=curList(); if(!list.length) list=records;
     const hist=$('hist'); hist.textContent='';
