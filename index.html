@@ -578,6 +578,24 @@ input.sw:checked::after{left:23px}
 .modeChip .btn{margin-left:6px;height:34px;font-size:13px;padding:0 12px;border-radius:999px}
 .modeChip.practice{background:#fff3d6;color:#7a5200;border:1px solid #f0cf86}
 .modeChip.perf{background:#dff5e7;color:#136c37;border:1px solid #9fd8b4}
+.mPill.chg{background:rgba(34,72,76,.94)}
+.mPill.chg.imp{background:rgba(47,94,200,.95)}
+.mPill.chg.open{max-width:min(720px,90vw)}
+.mPill.chg .wTxt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mPill.bye{opacity:0;transition:opacity .35s}
+#modePills{flex-direction:row}
+/* 알림 글로우 */
+.mPill.practice{box-shadow:0 0 14px 2px rgba(240,170,40,.55);animation:pillPop2 .45s cubic-bezier(.2,1.5,.4,1) both, pGlowA 2.6s ease-in-out .5s infinite}
+.mPill.perf{box-shadow:0 0 14px 2px rgba(60,200,120,.5);animation:pillPop2 .45s cubic-bezier(.2,1.5,.4,1) both, pGlowG 2.6s ease-in-out .5s infinite}
+.mPill.chg{box-shadow:0 0 16px 3px rgba(95,200,190,.55)}
+.mPill.chg.imp{box-shadow:0 0 18px 4px rgba(90,150,255,.65);animation:pillPop2 .45s cubic-bezier(.2,1.5,.4,1) both, pGlowB 1.8s ease-in-out .5s infinite}
+@keyframes pGlowA{50%{box-shadow:0 0 22px 5px rgba(240,170,40,.75)}}
+@keyframes pGlowG{50%{box-shadow:0 0 22px 5px rgba(60,200,120,.7)}}
+@keyframes pGlowB{50%{box-shadow:0 0 26px 7px rgba(90,150,255,.85)}}
+#chgGlow{position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0;box-shadow:inset 0 0 44px 8px var(--cg,rgba(95,200,190,.5));transition:opacity .5s}
+#chgGlow.on{opacity:1;animation:cgPulse 1.6s ease-in-out infinite}
+@keyframes cgPulse{50%{opacity:.55}}
+html.perf #chgGlow{display:none!important}
 /* 성능 모드: 체험 화면의 움직이는 효과를 모두 꺼요 */
 html.perf #playerScreen *,html.perf #playerScreen *::before,html.perf #playerScreen *::after{animation:none!important;transition:none!important;box-shadow:none!important;text-shadow:none!important;filter:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html.perf #playerScreen{background-image:none!important}
@@ -682,6 +700,7 @@ html.perf .confetti{display:none!important}
   <div id="goldTag" class="hidden"></div>
   <div id="watchGlow" class="hidden"></div>
   <div id="modePills"></div>
+  <div id="chgGlow"></div>
   <div id="watchPill" class="hidden"><span class="wDot"><svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></span><span class="wTxt">관리자가 화면을 보고 있어요</span></div>
   <div id="rankBox"><div class="rkTitle" id="rkTitle">현재 순위</div><ol id="rkList"></ol><div class="rkStat" id="rkStat"></div></div>
   <div class="pSpace"></div>
@@ -1971,8 +1990,62 @@ const Player = (function(){
     $('playerScreen').classList.toggle('hasPills', box.childElementCount>0);
   }
   listeners.cfg.push(()=>{ if(entered) renderModePills(); });
+  /* 관리자가 설정을 바꾸면 패드 위쪽에 "~ 바뀌었어요"를 띄워요. 보통은 5초, 중요한 변경은 10초 */
+  let prevCfg=null;
+  function changeMsgs(a, b){
+    const out=[]; const sec=v=>fmtSec(v, b.decimals).replace(/\.0+$/,'')+'초';
+    const add=(t,imp)=>out.push({t, imp:!!imp});
+    if(a.target!==b.target) add('목표 시간이 '+sec(b.target)+'로 바뀌었어요', true);
+    const ma=(a.padTargets||{})[DEVICE_ID], mb=(b.padTargets||{})[DEVICE_ID];
+    if(ma!==mb) add(mb ? '이 패드의 목표가 '+sec(mb)+'로 바뀌었어요' : '이 패드도 공통 목표를 따라요', true);
+    if(a.randTarget!==b.randTarget) add(b.randTarget ? '랜덤 목표가 켜졌어요 ('+b.randMin+'~'+b.randMax+'초)' : '랜덤 목표가 꺼졌어요', true);
+    else if(b.randTarget && (a.randMin!==b.randMin || a.randMax!==b.randMax)) add('랜덤 범위가 '+b.randMin+'~'+b.randMax+'초로 바뀌었어요', true);
+    if(a.tolerance!==b.tolerance) add('허용 오차가 ±'+fmtSec(b.tolerance,b.decimals)+'초로 바뀌었어요', true);
+    if(a.difficulty!==b.difficulty) add('난이도가 '+DIFF_LBL[b.difficulty]+'(으)로 바뀌었어요', true);
+    if(a.practice!==b.practice) add(b.practice ? '연습 모드가 켜졌어요. 지금부터 기록이 저장되지 않아요' : '연습 모드가 꺼졌어요. 이제 기록이 저장돼요', true);
+    if(a.perf!==b.perf) add(b.perf ? '성능 모드가 켜졌어요' : '성능 모드가 꺼졌어요');
+    if(b.goldenUntil>Date.now() && a.goldenUntil!==b.goldenUntil) add('골든 타임 시작! '+minsLeft(b.goldenUntil)+'분 동안 쉬움 난이도예요', true);
+    else if(a.goldenUntil>Date.now() && b.goldenUntil<=Date.now()) add('골든 타임이 끝났어요');
+    if(a.rotOn!==b.rotOn) add(b.rotOn ? '목표 순환이 켜졌어요 ('+b.rotList.join('→')+'초)' : '목표 순환이 꺼졌어요', true);
+    else if(b.rotOn && (a.rotList.join()!==b.rotList.join() || a.rotEvery!==b.rotEvery)) add('목표 순환이 '+b.rotList.join('→')+'초, '+b.rotEvery+'번마다로 바뀌었어요', true);
+    else if(b.rotOn && a.rotSince!==b.rotSince) add('목표 순환이 처음 목표부터 다시 시작해요', true);
+    if(JSON.stringify(a.schedule)!==JSON.stringify(b.schedule)) add('시간표 예약이 바뀌었어요');
+    if(a.autoStop!==b.autoStop) add(b.autoStop ? '목표보다 '+b.autoStop+'초 지나면 자동으로 멈춰요' : '자동 정지가 꺼졌어요');
+    if(a.decimals!==b.decimals) add('소수점 '+b.decimals+'자리로 보여줘요');
+    if(a.hide3!==b.hide3) add(b.hide3 ? '숫자 가리기가 켜졌어요 ('+b.hideSec+'초 뒤 가려져요)' : '숫자 가리기가 꺼졌어요');
+    else if(b.hide3 && a.hideSec!==b.hideSec) add('숫자가 '+b.hideSec+'초 뒤에 가려져요');
+    if(a.countdown!==b.countdown) add(b.countdown ? '3-2-1 카운트다운이 켜졌어요' : '3-2-1 카운트다운이 꺼졌어요');
+    if(a.reverse!==b.reverse) add(b.reverse ? '개그 모드가 켜졌어요. 0초에 맞춰 멈추세요' : '개그 모드가 꺼졌어요', true);
+    if(a.bgm!==b.bgm) add(b.bgm ? 'BGM이 켜졌어요' : 'BGM이 꺼졌어요');
+    if(a.bgmType!==b.bgmType) add('BGM이 '+BGM_TYPES[b.bgmType]+'(으)로 바뀌었어요');
+    if(a.volume!==b.volume) add('소리 크기가 '+Math.round(b.volume*100)+'%로 바뀌었어요');
+    if(a.streak!==b.streak) add(b.streak ? '연속 성공 보너스가 켜졌어요' : '연속 성공 보너스가 꺼졌어요');
+    if(a.theme!==b.theme){ const th=THEMES.find(x=>x.id===b.theme); add('테마가 '+(th?th.name.replace(/^\d+\.\s*/,''):'새 테마')+'(으)로 바뀌었어요'); }
+    if(a.qrJoin!==b.qrJoin) add(b.qrJoin ? '참여 QR이 켜졌어요. 왼쪽 위 QR을 눌러 보세요' : '참여 QR이 꺼졌어요');
+    return out;
+  }
+  function showChange(list){
+    if(!list.length) return;
+    const imp=list.some(x=>x.imp);
+    const txt=list.slice(0,2).map(x=>x.t).join(' · ')+(list.length>2?' 외 '+(list.length-2)+'개':'');
+    const box=$('modePills');
+    box.querySelectorAll('.mPill.chg').forEach(x=>x.remove());
+    const p=document.createElement('div'); p.className='mPill chg'+(imp?' imp':'');
+    const d=document.createElement('span'); d.className='wDot'; d.textContent=imp?'!':'✓';
+    const t=document.createElement('span'); t.className='wTxt'; t.textContent=txt;
+    p.append(d,t); box.append(p); $('playerScreen').classList.add('hasPills');
+    setTimeout(()=>p.classList.add('open'), cfg.perf?0:450);
+    const g=$('chgGlow'); g.style.setProperty('--cg', imp?'rgba(90,150,255,.6)':'rgba(95,200,190,.5)'); g.classList.add('on');
+    clearTimeout(showChange.gt); showChange.gt=setTimeout(()=>g.classList.remove('on'), imp?10000:5000);
+    setTimeout(()=>{ p.classList.add('bye'); setTimeout(()=>{ p.remove(); $('playerScreen').classList.toggle('hasPills', box.childElementCount>0); }, cfg.perf?0:350); }, imp?10000:5000);
+  }
+  listeners.cfg.push(()=>{
+    const snap=JSON.parse(JSON.stringify(cfg));
+    if(entered && prevCfg && performance.now()>4000) showChange(changeMsgs(prevCfg, snap));
+    prevCfg=snap;
+  });
   listeners.status.push(showPad);
-  return {enter(){ entered=true; showPad(); renderRank(); toReady(); applyCfg(); requestWake(); showWatch(adminWatching); renderModePills(); }};
+  return {enter(){ entered=true; showPad(); renderRank(); toReady(); applyCfg(); requestWake(); showWatch(adminWatching); renderModePills(); if(!prevCfg) prevCfg=JSON.parse(JSON.stringify(cfg)); }};
 })();
 
 /* ================= 관리자 화면 ================= */
@@ -2639,7 +2712,7 @@ const Admin = (function(){
         ['성공 연속 보너스','한 패드에서 3번 연속 성공하면 꽃가루가 더 많이 터지고 "N연속 성공" 표시가 나와요.'],
         ['패드 미리보기','준비, 진행 중, 결과 화면을 눌러서 지금 설정이 패드에 어떻게 보이는지 볼 수 있어요.'],
         ['설정 묶음','지금 설정 전체를 이름 붙여 저장해 둘 수 있어요(6개까지). 묶음 이름을 누르면 그 설정이 바로 모든 패드에 적용돼요. 예: "쉬운 모드", "축제 모드".']],
-      tips:['처음 오는 손님이 많을 때는 허용 오차 0.1~0.2, 난이도 쉬움을 추천해요.','목표를 바꾸면 순위판도 그 목표 기준으로 바뀌어요.']},
+      tips:['설정을 바꾸면 모든 패드 위쪽에 "목표 시간이 14초로 바뀌었어요"처럼 알림이 화면 가장자리 빛과 함께 떠요. 보통 변경은 5초, 목표·난이도·연습 모드 같은 중요한 변경은 10초 동안 보여요.','처음 오는 손님이 많을 때는 허용 오차 0.1~0.2, 난이도 쉬움을 추천해요.','목표를 바꾸면 순위판도 그 목표 기준으로 바뀌어요.']},
     display:{t:'화면·소리 사용법', intro:'패드 화면에 무엇을 보여주고 어떤 소리를 낼지 정해요. 바꾸면 바로 모든 패드에 적용돼요.',
       items:[
         ['진행 중 숫자 가리기','켜면 시작하고 정한 시간이 지나면 숫자가 "??"로 가려져요. 감으로 맞춰야 해서 훨씬 어려워져요.'],
