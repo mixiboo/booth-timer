@@ -634,6 +634,22 @@ html.perf .confetti{display:none!important}
 #rsList.two .r{width:44px}
 .rsCard:has(#rsList.two){width:min(960px,94vw)}
 #fameList .fRow{padding:5px 0;font-size:14px}
+/* 기록 수정 */
+.editBtn{height:32px!important;margin-right:6px}
+.editModal{gap:12px}
+.editModal .field{font-size:15px}
+.editModal .field small{font-weight:400}
+.editModal input{letter-spacing:0!important;text-align:left!important;font-size:18px!important;height:48px!important}
+.edPhoto{display:flex;gap:16px;align-items:center}
+.edAva{width:96px;height:96px;border-radius:50%;overflow:hidden;background:#e3e9eb;display:grid;place-items:center;font-size:36px;font-weight:800;color:var(--ink);flex:none}
+.edAva img{width:100%;height:100%;object-fit:cover}
+.edPhBtns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.edPhBtns label.btn{display:inline-flex;align-items:center;cursor:pointer}
+.edPhBtns .hint{flex-basis:100%;font-size:12.5px}
+.edGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.edCalc{background:#f4f7f8;border-radius:12px;padding:10px 12px;font-size:15px}
+.edCalc b.ok{color:var(--green)} .edCalc b.no{color:var(--red)}
+@media (max-width:560px){ .edGrid{grid-template-columns:1fr} }
 /* 패드: 잠금 해제 요청, 골든 타임, 공지, 순위 발표, 카운트다운 */
 .lockIco{width:64px;height:64px;fill:none;stroke:var(--ink);stroke-width:3.5;margin-bottom:4px}
 .reqBtn{margin-top:14px;height:64px;padding:0 34px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);font-size:22px;font-weight:800}
@@ -1042,6 +1058,29 @@ html.perf .confetti{display:none!important}
     <div class="baseNote" id="baseNote">부스 기본값에서 벗어나는 설정값이에요. 1-4반이 사전에 합의한 설정값은 <b>목표 10초, 허용 오차 ±0.1초, 난이도 어려움(보정 없음), 1인 기회 1번</b>입니다. 그래도 변경할까요?</div>
     <div class="baseList" id="baseList"></div>
     <div class="row"><button id="baseNo" style="background:var(--gray)">취소</button><button id="baseYes" style="background:#c0392b;color:#fff">그래도 변경</button></div>
+  </div>
+</div>
+<div id="editModal" class="modalBack hidden">
+  <div class="modal editModal" style="width:min(560px,94vw)">
+    <h2 id="edTitle">기록 수정</h2>
+    <div class="edPhoto">
+      <div class="edAva" id="edAva"></div>
+      <div class="edPhBtns">
+        <label class="btn sm" for="edFile">사진 바꾸기</label>
+        <input type="file" id="edFile" accept="image/*" class="hidden">
+        <button class="btn sm danger" id="edPhDel" type="button">사진 지우기</button>
+        <div class="hint">고른 사진은 가운데를 정사각형으로 잘라 작게 줄여서 저장해요</div>
+      </div>
+    </div>
+    <label class="field">이름 <small class="hint">비워 두면 순위에 "숨겨짐"으로 나와요 (12자까지)</small><input type="text" id="edName" maxlength="12" placeholder="이름 없음"></label>
+    <div class="edGrid">
+      <label class="field">멈춘 시간 (초)<input type="number" id="edTime" step="0.001" min="0" max="3600"></label>
+      <label class="field">목표 (초)<input type="number" id="edTarget" step="0.01" min="0.5" max="600"></label>
+      <label class="field">허용 오차 (±초)<input type="number" id="edTol" step="0.01" min="0" max="5"></label>
+    </div>
+    <div class="edCalc" id="edCalc"></div>
+    <div class="err" id="edErr"></div>
+    <div class="row"><button id="edCancel" style="background:var(--gray)">취소</button><button id="edSave" style="background:var(--teal);color:#fff">저장</button></div>
   </div>
 </div>
 <div id="noticeModal" class="modalBack hidden">
@@ -2270,7 +2309,7 @@ const Admin = (function(){
     fetchPhotos(list.slice(0,100).map(r=>r.id));
     list.forEach((r,i)=>{
       const tr=document.createElement('tr'); const dec=clampDec(r.decimals);
-      const c=document.createElement('td'); c.append(delBtn(r));
+      const c=document.createElement('td'); const eb=el('button','btn sm editBtn','수정'); eb.onclick=()=>openEdit(r.id); c.append(eb, delBtn(r));
       const uc=td(''); uc.append(avatar(r), ' ', userLbl(r));
       tr.append(td($('recSort').value==='err'?String(i+1):'-'), uc, td(r.pad?r.pad+'번':'-'), td(fmtSec(r.target,dec),'n'), tdShown(r,dec), td(fmtErr(r.errorMs||0,dec),'n'), td(r.success?'성공':'실패', r.success?'ok':'no'), td(timeStr(r.at)), c);
       body.append(tr);
@@ -2796,6 +2835,7 @@ const Admin = (function(){
         ['번호나 이름 검색','"12" 처럼 유저 번호나 이름 일부를 적으면 그 기록만 보여요.'],
         ['정렬','"오차 작은 순"(정확한 사람이 위로) 또는 "최신 순"으로 바꿔요.'],
         ['CSV 내보내기','모든 기록을 엑셀에서 열 수 있는 파일로 내려받아요. 부스가 끝나면 꼭 한 번 받아 두세요.'],
+        ['기록 수정','줄 오른쪽 "수정"을 누르면 이름, 멈춘 시간, 목표, 허용 오차, 프로필 사진을 고칠 수 있어요. 시간을 고치면 오차와 성공 여부가 자동으로 다시 계산되고, 순위와 통계에도 바로 반영돼요. 이름을 비우면 순위에 "숨겨짐"으로 나와요. 사진은 "사진 바꾸기"로 새로 고르거나 "사진 지우기"로 뺄 수 있어요.'],
         ['기록 한 줄 삭제','줄 오른쪽 삭제 버튼을 두 번 눌러야 지워져요. 실수로 잘못 남은 기록만 지워 주세요.'],
         ['기록 전체 삭제','모든 기록을 지워요. 비밀번호(학번으로 들어왔다면 학번과 이름)를 한 번 더 확인해요. 되돌릴 수 없어요.'],
         ['표의 칸','번호, 이름(남긴 경우), 목표, 멈춘 시간, 오차, 성공 여부, 패드 번호, 시각이 나와요. 난이도 보정으로 화면에 목표 시간 그대로 보여준 기록도 실제 멈춘 시간이 따로 남아 있어요.']],
@@ -2881,6 +2921,62 @@ const Admin = (function(){
     order.forEach(([k,grp])=>{ const h=HELP[k]; const c=el('div','card guideCard'); const tt=el('div','stTitle'); tt.append(el('span','guideGrp',grp), h.t.replace(' 사용법',''));
       const go=el('button','btn sm','이 메뉴로 가기'); go.onclick=()=>setTab(k); tt.append(go); c.append(tt, helpBody(h)); g.append(c); });
   }
+  /* ===== 기록 수정: 이름, 멈춘 시간, 목표, 허용 오차, 프로필 사진 ===== */
+  let edId=null, edPhoto; // edPhoto: undefined=그대로, null=지우기, 문자열=새 사진
+  function edRender(){
+    const r=records.find(x=>x.id===edId); if(!r) return;
+    const box=$('edAva'); box.textContent='';
+    const ph = edPhoto===undefined ? photos[r.id] : edPhoto;
+    if(ph){ const im=document.createElement('img'); im.src=ph; im.alt=''; box.append(im); }
+    else box.textContent = $('edName').value.trim() ? $('edName').value.trim().slice(0,1) : '?';
+    $('edPhDel').disabled = !ph;
+    const t=Number($('edTime').value), tg=Number($('edTarget').value), tol=Number($('edTol').value);
+    const c=$('edCalc'); c.textContent='';
+    if(!(t>=0) || !(tg>=0.5) || !(tol>=0)){ c.append('숫자를 모두 적어 주세요'); return; }
+    const err=Math.round(t*1000)-Math.round(tg*1000), ok=Math.abs(err)<=Math.round(tol*1000);
+    c.append('오차 ', el('b',null,fmtErr(err,3)+'초'), ' · 판정 ', el('b', ok?'ok':'no', ok?'성공':'실패'), '  (저장하면 순위와 통계에 바로 반영돼요)');
+  }
+  function openEdit(id){
+    const r=records.find(x=>x.id===id); if(!r) return;
+    edId=id; edPhoto=undefined; fetchPhotos([id]);
+    $('edTitle').textContent=userNo(r)+'번 유저 기록 수정';
+    $('edName').value=r.name||''; $('edTime').value=((r.elapsedMs||0)/1000).toFixed(3);
+    $('edTarget').value=Number(r.target); $('edTol').value=Number(r.tolerance);
+    $('edErr').textContent=''; $('edFile').value='';
+    $('editModal').classList.remove('hidden'); edRender();
+  }
+  ['edName','edTime','edTarget','edTol'].forEach(i=>$(i).addEventListener('input', edRender));
+  photoListeners.push(()=>{ if(edId && !$('editModal').classList.contains('hidden')) edRender(); });
+  $('edPhDel').onclick=()=>{ edPhoto=null; edRender(); };
+  $('edFile').onchange=()=>{
+    const f=$('edFile').files[0]; if(!f) return;
+    const img=new Image(); const url=URL.createObjectURL(f);
+    img.onload=()=>{ const n=Math.min(img.width,img.height), cv=document.createElement('canvas'); cv.width=cv.height=240;
+      cv.getContext('2d').drawImage(img,(img.width-n)/2,(img.height-n)/2,n,n,0,0,240,240);
+      let q=0.8, d=cv.toDataURL('image/jpeg',q); while(d.length>78000 && q>0.3){ q-=0.1; d=cv.toDataURL('image/jpeg',q); }
+      edPhoto=d; URL.revokeObjectURL(url); edRender(); };
+    img.onerror=()=>{ $('edErr').textContent='이 사진은 열 수 없어요. 다른 사진을 골라 주세요'; URL.revokeObjectURL(url); };
+    img.src=url;
+  };
+  $('edCancel').onclick=()=>{ $('editModal').classList.add('hidden'); edId=null; };
+  $('edSave').onclick=async()=>{
+    const r=records.find(x=>x.id===edId); if(!r) return;
+    const t=Number($('edTime').value), tg=Number($('edTarget').value), tol=Number($('edTol').value), nm=$('edName').value.trim().slice(0,12);
+    if(!(t>=0 && t<=3600) || !(tg>=0.5 && tg<=600) || !(tol>=0 && tol<=5)){ $('edErr').textContent='숫자를 확인해 주세요 (목표 0.5~600초, 오차 0~5초)'; return; }
+    const btn=$('edSave'); btn.disabled=true; $('edErr').textContent='저장하는 중…';
+    const ms=Math.round(t*1000);
+    const res=await adminRpc('booth_admin_edit_record',{p_id:r.id, p_name:nm, p_elapsed_ms:ms, p_target:tg, p_tolerance:tol});
+    if(res.error || !res.data){ btn.disabled=false; $('edErr').textContent='저장하지 못했어요. 인터넷 연결을 확인해 주세요'; return; }
+    if(edPhoto!==undefined){
+      const pr=await adminRpc('booth_admin_set_photo',{p_id:r.id, p_photo:edPhoto||''});
+      if(pr.error || !pr.data){ btn.disabled=false; $('edErr').textContent='기록은 저장했지만 사진은 저장하지 못했어요'; return; }
+      photos[r.id]=edPhoto||null; photoListeners.forEach(f=>f());
+    }
+    const err=ms-Math.round(tg*1000);
+    Object.assign(r,{name:nm, elapsedMs:ms, displayMs:null, errorMs:err, target:tg, tolerance:tol, success:Math.abs(err)<=Math.round(tol*1000)});
+    emitRecords(); btn.disabled=false; $('editModal').classList.add('hidden'); edId=null;
+    toast(userNo(r)+'번 유저 기록을 고쳤어요');
+  };
   const studioEl=document.querySelector('#tab-settings .studio');
   ['click','input','change'].forEach(ev=>studioEl.addEventListener(ev, e=>{
     if(e.target.closest('.pvPanel') || e.target.closest('.toolCard')) return;

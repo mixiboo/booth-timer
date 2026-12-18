@@ -310,3 +310,8 @@ alter table public.booth_admin_sessions enable row level security;
 -- booth_student_login(p_no, p_name) -> {token,no,name} 또는 null
 -- booth_save_config: 비밀번호 바꾸기는 진짜 비밀번호로 들어온 경우만
 -- (정의는 마이그레이션 booth_student_auth_funcs 참고)
+
+-- ===== 관리자 기록 수정 (12-18) =====
+-- booth_admin_edit_record(p_pin, p_id, p_name, p_elapsed_ms, p_target, p_tolerance): 이름·시간·목표·오차 고치고 오차/성공 다시 계산
+-- booth_admin_set_photo(p_pin, p_id, p_photo): 사진 바꾸기, null/''이면 지우기
+-- (정의는 마이그레이션 booth_admin_edit_funcs 참고)
