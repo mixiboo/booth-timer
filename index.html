@@ -582,7 +582,10 @@ input.sw:checked::after{left:23px}
 .mPill.chg.imp{background:rgba(47,94,200,.95)}
 .mPill.chg.open{max-width:min(720px,90vw)}
 .mPill.chg .wTxt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mPill.bye{opacity:0;transition:opacity .35s}
+.mPill.bye{animation:pillUp .42s cubic-bezier(.5,0,.7,.4) forwards!important}
+@keyframes pillUp{to{transform:translateY(-46px) scale(.5);opacity:0}}
+.mPill .wTxt{transition-delay:0s}
+.mPill.open .wTxt{transition-delay:.25s}
 #modePills{flex-direction:row}
 /* 알림 글로우 */
 .mPill.practice{box-shadow:0 0 14px 2px rgba(240,170,40,.55);animation:pillPop2 .45s cubic-bezier(.2,1.5,.4,1) both, pGlowA 2.6s ease-in-out .5s infinite}
@@ -2036,8 +2039,14 @@ const Player = (function(){
     p.append(d,t); box.append(p); $('playerScreen').classList.add('hasPills');
     setTimeout(()=>p.classList.add('open'), cfg.perf?0:450);
     const g=$('chgGlow'); g.style.setProperty('--cg', imp?'rgba(90,150,255,.6)':'rgba(95,200,190,.5)'); g.classList.add('on');
-    clearTimeout(showChange.gt); showChange.gt=setTimeout(()=>g.classList.remove('on'), imp?10000:5000);
-    setTimeout(()=>{ p.classList.add('bye'); setTimeout(()=>{ p.remove(); $('playerScreen').classList.toggle('hasPills', box.childElementCount>0); }, cfg.perf?0:350); }, imp?10000:5000);
+    clearTimeout(showChange.gt); showChange.gt=setTimeout(()=>g.classList.remove('on'), imp?10000:3000);
+    /* 사라질 때: 글자가 먼저 사라지고 동그랗게 줄어든 뒤 위로 올라가며 없어져요 */
+    setTimeout(()=>{
+      const done=()=>{ p.remove(); $('playerScreen').classList.toggle('hasPills', box.childElementCount>0); };
+      if(cfg.perf){ done(); return; }
+      p.classList.remove('open');
+      setTimeout(()=>{ p.classList.add('bye'); setTimeout(done, 420); }, 560);
+    }, imp?10000:3000);
   }
   listeners.cfg.push(()=>{
     const snap=JSON.parse(JSON.stringify(cfg));
@@ -2712,7 +2721,7 @@ const Admin = (function(){
         ['성공 연속 보너스','한 패드에서 3번 연속 성공하면 꽃가루가 더 많이 터지고 "N연속 성공" 표시가 나와요.'],
         ['패드 미리보기','준비, 진행 중, 결과 화면을 눌러서 지금 설정이 패드에 어떻게 보이는지 볼 수 있어요.'],
         ['설정 묶음','지금 설정 전체를 이름 붙여 저장해 둘 수 있어요(6개까지). 묶음 이름을 누르면 그 설정이 바로 모든 패드에 적용돼요. 예: "쉬운 모드", "축제 모드".']],
-      tips:['설정을 바꾸면 모든 패드 위쪽에 "목표 시간이 14초로 바뀌었어요"처럼 알림이 화면 가장자리 빛과 함께 떠요. 보통 변경은 5초, 목표·난이도·연습 모드 같은 중요한 변경은 10초 동안 보여요.','처음 오는 손님이 많을 때는 허용 오차 0.1~0.2, 난이도 쉬움을 추천해요.','목표를 바꾸면 순위판도 그 목표 기준으로 바뀌어요.']},
+      tips:['설정을 바꾸면 모든 패드 위쪽에 "목표 시간이 14초로 바뀌었어요"처럼 알림이 화면 가장자리 빛과 함께 떠요. 보통 변경은 3초, 목표·난이도·연습 모드 같은 중요한 변경은 10초 동안 보여요.','처음 오는 손님이 많을 때는 허용 오차 0.1~0.2, 난이도 쉬움을 추천해요.','목표를 바꾸면 순위판도 그 목표 기준으로 바뀌어요.']},
     display:{t:'화면·소리 사용법', intro:'패드 화면에 무엇을 보여주고 어떤 소리를 낼지 정해요. 바꾸면 바로 모든 패드에 적용돼요.',
       items:[
         ['진행 중 숫자 가리기','켜면 시작하고 정한 시간이 지나면 숫자가 "??"로 가려져요. 감으로 맞춰야 해서 훨씬 어려워져요.'],
