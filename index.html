@@ -650,6 +650,9 @@ html.perf .confetti{display:none!important}
 .edCalc{background:#f4f7f8;border-radius:12px;padding:10px 12px;font-size:15px}
 .edCalc b.ok{color:var(--green)} .edCalc b.no{color:var(--red)}
 @media (max-width:560px){ .edGrid{grid-template-columns:1fr} }
+/* 숨김 분류 */
+.fSep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+.hidTag{font-size:12px;font-weight:700;color:var(--muted);background:#eef1f3;border-radius:999px;padding:2px 8px;vertical-align:middle}
 /* 패드: 잠금 해제 요청, 골든 타임, 공지, 순위 발표, 카운트다운 */
 .lockIco{width:64px;height:64px;fill:none;stroke:var(--ink);stroke-width:3.5;margin-bottom:4px}
 .reqBtn{margin-top:14px;height:64px;padding:0 34px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);font-size:22px;font-weight:800}
@@ -2291,9 +2294,10 @@ const Admin = (function(){
     });
     $('recentEmpty').classList.toggle('hidden', records.length>0);
   }
+  let nameFilter='all';
   function filtered(){
     const qs=$('recSearch').value.trim(), q=/^\d+$/.test(qs)?qs:'';
-    let list = records.filter(r=> (filter==='all' || String(r.target)===filter) && (!qs || (q ? String(userNo(r))===q : (r.name||'').includes(qs))));
+    let list = records.filter(r=> (filter==='all' || String(r.target)===filter) && (nameFilter==='all' || (nameFilter==='hidden' ? !r.name : !!r.name)) && (!qs || (q ? String(userNo(r))===q : (r.name||'').includes(qs))));
     if($('recSort').value==='err') list = list.slice().sort((a,b)=>Math.abs(a.errorMs)-Math.abs(b.errorMs) || a.at-b.at);
     return list;
   }
@@ -2303,6 +2307,9 @@ const Admin = (function(){
     [['all','전체']].concat(targets.map(t=>[t, fmtSec(t, 0).replace(/\.0+$/,'')+'초'])).forEach(([v,l])=>{
       const b=document.createElement('button'); b.className='btn'+(filter===v?' on':''); b.textContent= v==='all'?l:(Number(v)%1? Number(v)+'초': l); b.onclick=()=>{filter=v; renderRecords();}; f.append(b);
     });
+    const hidN=records.filter(r=>!r.name).length, namedN=records.length-hidN;
+    f.append(el('span','fSep'));
+    [['all','모든 사람'],['named','이름 있음 '+namedN],['hidden','숨김 '+hidN]].forEach(([v,l])=>{ const b=el('button','btn'+(nameFilter===v?' on':'')+(v==='hidden'?' hidChip':''), l); b.onclick=()=>{ nameFilter=v; renderRecords(); }; f.append(b); });
     if(filter!=='all' && !targets.includes(filter)) filter='all';
     const body=$('recBody'); body.textContent='';
     const list=filtered();
@@ -2310,7 +2317,7 @@ const Admin = (function(){
     list.forEach((r,i)=>{
       const tr=document.createElement('tr'); const dec=clampDec(r.decimals);
       const c=document.createElement('td'); const eb=el('button','btn sm editBtn','수정'); eb.onclick=()=>openEdit(r.id); c.append(eb, delBtn(r));
-      const uc=td(''); uc.append(avatar(r), ' ', userLbl(r));
+      const uc=td(''); uc.append(avatar(r), ' ', userLbl(r)); if(!r.name) uc.append(' ', el('span','hidTag','숨김'));
       tr.append(td($('recSort').value==='err'?String(i+1):'-'), uc, td(r.pad?r.pad+'번':'-'), td(fmtSec(r.target,dec),'n'), tdShown(r,dec), td(fmtErr(r.errorMs||0,dec),'n'), td(r.success?'성공':'실패', r.success?'ok':'no'), td(timeStr(r.at)), c);
       body.append(tr);
     });
@@ -2832,6 +2839,7 @@ const Admin = (function(){
     records:{t:'기록 사용법', intro:'지금까지의 모든 도전 기록을 표로 보는 곳이에요. 찾기, 정렬, 삭제, 내보내기를 할 수 있어요.',
       items:[
         ['목표별 버튼','전체 또는 목표 시간(예: 10초, 14초)별로 골라 볼 수 있어요.'],
+        ['숨김 분류','이름을 남기지 않은 기록(순위에 "숨겨짐"으로 나오는 사람)만 "숨김"에 모여요. "이름 있음"은 이름을 남긴 사람만, "모든 사람"은 전부 보여줘요. 숨김 기록도 "수정"에서 이름을 넣으면 이름 있음으로 옮겨가요.'],
         ['번호나 이름 검색','"12" 처럼 유저 번호나 이름 일부를 적으면 그 기록만 보여요.'],
         ['정렬','"오차 작은 순"(정확한 사람이 위로) 또는 "최신 순"으로 바꿔요.'],
         ['CSV 내보내기','모든 기록을 엑셀에서 열 수 있는 파일로 내려받아요. 부스가 끝나면 꼭 한 번 받아 두세요.'],
