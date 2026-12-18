@@ -653,6 +653,10 @@ html.perf .confetti{display:none!important}
 /* 숨김 분류 */
 .fSep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
 .hidTag{font-size:12px;font-weight:700;color:var(--muted);background:#eef1f3;border-radius:999px;padding:2px 8px;vertical-align:middle}
+/* 순위판 숨겨짐 칸 */
+#rankBox li.rkGrp{display:block;font-size:12px;font-weight:800;color:var(--muted);border-top:1px dashed var(--line);margin-top:4px;padding-top:5px}
+#rsList li.rsGrp{grid-column:1/-1;display:block;font-size:15px;font-weight:800;color:var(--muted);border-bottom:none;padding:12px 4px 2px}
+.fGrp{font-size:13px;font-weight:800;color:var(--muted);border-top:1px dashed var(--line);margin-top:6px;padding:8px 0 2px}
 /* 패드: 잠금 해제 요청, 골든 타임, 공지, 순위 발표, 카운트다운 */
 .lockIco{width:64px;height:64px;fill:none;stroke:var(--ink);stroke-width:3.5;margin-bottom:4px}
 .reqBtn{margin-top:14px;height:64px;padding:0 34px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);font-size:22px;font-weight:800}
@@ -1935,7 +1939,10 @@ const Player = (function(){
     const top=rankTop(); const ol=$('rsList'); ol.textContent=''; ol.classList.toggle('two', top.length>8);
     $('rsSub').textContent = cfg.randTarget ? '랜덤 목표 · 오차가 작은 순' : fmtSec(cfg.target,cfg.decimals)+'초 목표 · 오차가 작은 순';
     if(!top.length){ const li=document.createElement('li'); li.textContent='아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!'; ol.append(li); }
-    top.forEach((r,i)=>{ const li=document.createElement('li'); const a=document.createElement('span'); a.className='r'; a.textContent=(i+1)+'위';
+    const grp=top.map((r,i)=>[r,i]).filter(([r])=>r.name).concat(top.map((r,i)=>[r,i]).filter(([r])=>!r.name));
+    const hidC=top.filter(r=>!r.name).length;
+    grp.forEach(([r,i],gi)=>{ if(!r.name && (gi===0 || grp[gi-1][0].name)){ const h=document.createElement('li'); h.className='rsGrp'; h.textContent='숨겨짐 · '+hidC+'명'; ol.append(h); }
+      const li=document.createElement('li'); const a=document.createElement('span'); a.className='r'; a.textContent=(i+1)+'위';
       const n=document.createElement('span'); n.className='n'+(r.name?'':' hid'); n.textContent=rankName(r);
       const v=document.createElement('span'); v.className='v'; v.textContent=fmtSec(shownSec(r), r.decimals||cfg.decimals)+'초';
       li.append(a, avatar(r,true), n, v); ol.append(li); });
@@ -2048,7 +2055,12 @@ const Player = (function(){
     fetchPhotos(top.map(r=>r.id));
     const ol=$('rkList'); ol.textContent='';
     if(!top.length){ const e=document.createElement('div'); e.className='rkEmpty'; e.textContent='첫 번째 기록의 주인공이 되어 보세요'; ol.append(e); }
-    top.forEach((r,i)=>{ const li=document.createElement('li');
+    /* 이름 남긴 사람 먼저, 그 아래 "숨겨짐" 칸에 이름 없는 사람 (순위 숫자는 전체 순위 그대로) */
+    const grouped=top.map((r,i)=>[r,i]).filter(([r])=>r.name).concat(top.map((r,i)=>[r,i]).filter(([r])=>!r.name));
+    const hidCnt=top.filter(r=>!r.name).length;
+    grouped.forEach(([r,i],gi)=>{
+      if(!r.name && (gi===0 || grouped[gi-1][0].name)){ const h=document.createElement('li'); h.className='rkGrp'; h.textContent='숨겨짐 · '+hidCnt+'명'; ol.append(h); }
+      const li=document.createElement('li');
       const a=document.createElement('span'); a.className='rk'; a.textContent=(i+1)+'위';
       const b=document.createElement('span'); b.className='nm'; const bt=document.createElement('span'); bt.textContent=rankName(r); if(!r.name) b.classList.add('hid'); b.append(avatar(r,true), bt);
       const c=document.createElement('span'); c.className='er'; c.textContent=fmtSec(shownSec(r), r.decimals||dec)+'초';
@@ -2380,7 +2392,10 @@ const Admin = (function(){
       d.append(av, el('div','fn', r?fameWho(r):'비어 있어요'), b); fp.append(d); });
     const fl=$('fameList'); fl.textContent='';
     if(!top.length) fl.append(el('div','hint','아직 기록이 없어요.'));
-    top.forEach((r,i)=>{ const row=el('div','fRow'); const av=avatar(r); av.style.width=av.style.height='32px';
+    const fg=top.map((r,i)=>[r,i]).filter(([r])=>r.name).concat(top.map((r,i)=>[r,i]).filter(([r])=>!r.name));
+    const fh=top.filter(r=>!r.name).length;
+    fg.forEach(([r,i],gi)=>{ if(!r.name && (gi===0 || fg[gi-1][0].name)) fl.append(el('div','fGrp','숨겨짐 · '+fh+'명'));
+      const row=el('div','fRow'); const av=avatar(r); av.style.width=av.style.height='32px';
       row.append(el('span','r',String(i+1)), av, el('span','nm',fameWho(r)), el('span','v',fmtSec(shownMs(r)/1000, clampDec(r.decimals))+'초')); fl.append(row); });
     /* 목표 시간별 성공 확률 */
     const groups={}; records.forEach(r=>{ const k=String(r.target); (groups[k]=groups[k]||{n:0,ok:0}); groups[k].n++; if(r.success) groups[k].ok++; });
