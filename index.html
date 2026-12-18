@@ -615,6 +615,7 @@ html.perf .confetti{display:none!important}
 .credit.adm{margin-top:auto;padding-top:18px;font-size:12px}
 #playerScreen.state-run .credit,#playerScreen .credit{pointer-events:none}
 /* 부스 기본값 확인 */
+.plainNote{background:#eef6f4;color:#22484c;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.6}
 .baseNote{background:#fff3d6;color:#5a4300;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.6}
 .baseList{display:flex;flex-direction:column;gap:6px;font-size:15px}
 .baseList div{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
@@ -1025,7 +1026,8 @@ html.perf .confetti{display:none!important}
 <div id="baseModal" class="modalBack hidden">
   <div class="modal" style="width:min(520px,94vw)">
     <h2>이 설정을 변경할까요?</h2>
-    <div class="baseNote">부스 기본값에서 벗어나는 설정값이에요. 1-4반이 사전에 합의한 설정값은 <b>목표 10초, 허용 오차 ±0.1초, 난이도 어려움(보정 없음), 1인 기회 1번</b>입니다. 그래도 변경할까요?</div>
+    <div class="plainNote hidden" id="plainNote">타이머 설정이 바뀌어요. "변경하기"를 누르면 모든 패드에 바로 적용돼요.</div>
+    <div class="baseNote" id="baseNote">부스 기본값에서 벗어나는 설정값이에요. 1-4반이 사전에 합의한 설정값은 <b>목표 10초, 허용 오차 ±0.1초, 난이도 어려움(보정 없음), 1인 기회 1번</b>입니다. 그래도 변경할까요?</div>
     <div class="baseList" id="baseList"></div>
     <div class="row"><button id="baseNo" style="background:var(--gray)">취소</button><button id="baseYes" style="background:#c0392b;color:#fff">그래도 변경</button></div>
   </div>
@@ -2478,13 +2480,21 @@ const Admin = (function(){
   let cfgBusy=false;
   /* 설정 저장: 순서대로 하나씩 저장해요 (빠르게 여러 번 바꿔도 빠짐없이 반영돼요) */
   let cfgChain=Promise.resolve();
-  function askBase(list){
+  function askBase(changes, baseDiffs){
     return new Promise(res=>{
       const box=$('baseList'); box.textContent='';
-      list.forEach(([k,v,b])=>{ const r=el('div'); r.append(el('strong',null,k), el('span',null,'기본값 '+b+' →'), el('b',null,v)); box.append(r); });
+      const seen=new Set();
+      changes.forEach(([k,o,n])=>{ if(seen.has(k)) return; seen.add(k); const r=el('div'); r.append(el('strong',null,k), el('span',null,o+' →'), el('b',null,n)); box.append(r); });
+      const off=baseDiffs.length>0;
+      $('baseNote').classList.toggle('hidden', !off); $('plainNote').classList.toggle('hidden', off);
+      $('baseYes').textContent = off ? '그래도 변경' : '변경하기';
+      $('baseYes').style.background = off ? '#c0392b' : 'var(--teal)';
       $('baseModal').classList.remove('hidden');
-      const done=ok=>{ $('baseModal').classList.add('hidden'); $('baseYes').onclick=$('baseNo').onclick=null; res(ok); };
+      const done=ok=>{ $('baseModal').classList.add('hidden'); $('baseYes').onclick=$('baseNo').onclick=null; document.removeEventListener('keydown', key); res(ok); };
+      const key=e=>{ if(e.key==='Escape') done(false); };
+      document.addEventListener('keydown', key);
       $('baseYes').onclick=()=>done(true); $('baseNo').onclick=()=>done(false);
+      setTimeout(()=>$('baseYes').focus(), 30);
     });
   }
   function saveCfg(patch, msg, plain){
@@ -2492,7 +2502,8 @@ const Admin = (function(){
       try{ const newPin = patch.newPin || null; const p = Object.assign({}, patch); delete p.newPin;
         const next = sanitizeCfg(Object.assign({}, cfg, p));
         const before=boothDiffs(cfg).map(x=>x[0]+x[1]), newDiffs=boothDiffs(next).filter(x=>!before.includes(x[0]+x[1]));
-        if(newDiffs.length && !(await askBase(newDiffs))){ setTimeout(()=>listeners.cfg.forEach(f=>f()),0); toast('변경을 취소했어요. 부스 기본값을 그대로 써요'); return null; }
+        const changes=Object.keys(CH_LBL).filter(k=>JSON.stringify(next[k])!==JSON.stringify(cfg[k]) && !(k==='rotSince' && !next.rotOn)).map(k=>[CH_LBL[k], chVal(k,cfg[k]), chVal(k,next[k])]);
+        if(changes.length && !(await askBase(changes, newDiffs))){ setTimeout(()=>listeners.cfg.forEach(f=>f()),0); toast('변경을 취소했어요. 부스 기본값을 그대로 써요'); return null; }
         const res = await adminRpc('booth_save_config',{p_cfg:next, p_new_pin:newPin});
         if(res.error || !res.data) throw new Error('fail');
         if(newPin) adminPin=newPin;
@@ -2575,8 +2586,17 @@ const Admin = (function(){
       newPin:($('sPin').value.replace(/\D/g,'')||null)};
   }
   function formCfg(){ return sanitizeCfg(Object.assign({}, cfg, readForm())); }
-  const CH_LBL={target:'목표 시간',tolerance:'허용 오차',difficulty:'난이도',decimals:'소수점',bgm:'BGM',bgmType:'BGM 종류',volume:'볼륨',hide3:'숫자 가리기',hideSec:'가리는 시간',reverse:'개그 모드',countdown:'카운트다운',randTarget:'랜덤 목표',randMin:'랜덤 최소',randMax:'랜덤 최대',streak:'연속 성공 보너스'};
-  function chVal(k,v){ if(typeof v==='boolean') return v?'켜짐':'꺼짐'; if(k==='difficulty') return DIFF_LBL[v]; if(k==='bgmType') return BGM_TYPES[v]; if(k==='volume') return Math.round(v*100)+'%'; if(k==='decimals') return v+'자리'; if(k==='tolerance') return '±'+v+'초'; if(k==='target'||k==='hideSec'||k==='randMin'||k==='randMax') return v+'초'; return String(v); }
+  const CH_LBL={target:'목표 시간',tolerance:'허용 오차',difficulty:'난이도',decimals:'소수점',bgm:'BGM',bgmType:'BGM 종류',volume:'볼륨',hide3:'숫자 가리기',hideSec:'가리는 시간',reverse:'개그 모드',countdown:'카운트다운',randTarget:'랜덤 목표',randMin:'랜덤 최소',randMax:'랜덤 최대',streak:'연속 성공 보너스',
+    practice:'연습 모드',perf:'성능 모드',autoStop:'자동 정지',rotOn:'목표 순환',rotList:'순환 순서',rotEvery:'순환 간격',rotSince:'목표 순환',schedule:'시간표 예약',padTargets:'패드별 목표',goldenUntil:'골든 타임'};
+  function chVal(k,v){
+    if(k==='autoStop') return v ? '+'+v+'초' : '끔';
+    if(k==='rotList') return v.join('→')+'초';
+    if(k==='rotEvery') return v+'번마다';
+    if(k==='rotSince') return '처음 목표부터 다시';
+    if(k==='schedule') return v.length ? v.map(x=>x.at+' '+x.target+'초').join(', ') : '없음';
+    if(k==='padTargets'){ const ks=Object.keys(v); return ks.length ? ks.map(id=>{ const d=devices[id]; return (d?d.seq+'번':'?')+' '+v[id]+'초'; }).join(', ') : '없음'; }
+    if(k==='goldenUntil') return v>Date.now() ? '켜짐 ('+minsLeft(v)+'분, 쉬움)' : '꺼짐';
+    if(typeof v==='boolean') return v?'켜짐':'꺼짐'; if(k==='difficulty') return DIFF_LBL[v]; if(k==='bgmType') return BGM_TYPES[v]; if(k==='volume') return Math.round(v*100)+'%'; if(k==='decimals') return v+'자리'; if(k==='tolerance') return '±'+v+'초'; if(k==='target'||k==='hideSec'||k==='randMin'||k==='randMax') return v+'초'; return String(v); }
   function updateRangeHint(){
     const f=formCfg(), d=f.decimals, snap=SNAP_MS[f.difficulty]/1000;
     renderHide(f);
@@ -2661,7 +2681,7 @@ const Admin = (function(){
       if(ok && !autoT){ formDirty=false; const d=new Date(); autoState('적용됐어요 · '+d.getHours()+'시 '+String(d.getMinutes()).padStart(2,'0')+'분 '+String(d.getSeconds()).padStart(2,'0')+'초'); updateRangeHint(); }
       else if(ok===null){ formDirty=false; fillForm(); autoState('변경을 취소했어요. 부스 기본값을 그대로 써요'); }
       else if(!ok) autoState('적용하지 못했어요. 다시 바꿔 보세요', true);
-    }, delay||500);
+    }, delay==null ? 500 : delay);
   }
   /* ===== 타이머 도구: 연습 모드, 자동 정지, 목표 순환, 시간표 예약, 패드별 목표 ===== */
   const SRC_LBL={pad:'패드별 목표', schedule:'시간표 예약', rotate:'목표 순환', random:'랜덤 목표', base:'기본 목표'};
@@ -2849,8 +2869,9 @@ const Admin = (function(){
   ['click','input','change'].forEach(ev=>studioEl.addEventListener(ev, e=>{
     if(e.target.closest('.pvPanel') || e.target.closest('.toolCard')) return;
     if(!formDirty) return;
-    const num = e.type==='input' && e.target.matches('input[type=number]');
-    scheduleAuto(num ? 1000 : 500);
+    /* 글자를 적는 중(input)에는 기다리고, 다 적거나(change) 누르면(click) 바로 물어봐요 */
+    if(e.type==='input') return;
+    scheduleAuto(0);
   }));
   $('pinSave').onclick=async()=>{
     const v=$('sPin').value.replace(/\D/g,'');
