@@ -614,6 +614,13 @@ html.perf .confetti{display:none!important}
 #modeScreen .credit.fixed{pointer-events:auto}
 .credit.adm{margin-top:auto;padding-top:18px;font-size:12px}
 #playerScreen.state-run .credit,#playerScreen .credit{pointer-events:none}
+/* 부스 기본값 확인 */
+.baseNote{background:#fff3d6;color:#5a4300;border-radius:12px;padding:12px 14px;font-size:15px;line-height:1.6}
+.baseList{display:flex;flex-direction:column;gap:6px;font-size:15px}
+.baseList div{display:flex;gap:8px;align-items:center;border-bottom:1px solid var(--line);padding:6px 0}
+.baseList span{flex:1;color:var(--muted)}
+.baseList b{color:#c0392b}
+.modeChip.base{background:#fde8e6;color:#8a2a1f;border:1px solid #f3b4b0}
 /* 패드: 잠금 해제 요청, 골든 타임, 공지, 순위 발표, 카운트다운 */
 .lockIco{width:64px;height:64px;fill:none;stroke:var(--ink);stroke-width:3.5;margin-bottom:4px}
 .reqBtn{margin-top:14px;height:64px;padding:0 34px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);font-size:22px;font-weight:800}
@@ -1015,6 +1022,14 @@ html.perf .confetti{display:none!important}
   </main>
 </div>
 
+<div id="baseModal" class="modalBack hidden">
+  <div class="modal" style="width:min(520px,94vw)">
+    <h2>이 설정을 변경할까요?</h2>
+    <div class="baseNote">부스 기본값에서 벗어나는 설정값이에요. 1-4반이 사전에 합의한 설정값은 <b>목표 10초, 허용 오차 ±0.1초, 난이도 어려움(보정 없음), 1인 기회 1번</b>입니다. 그래도 변경할까요?</div>
+    <div class="baseList" id="baseList"></div>
+    <div class="row"><button id="baseNo" style="background:var(--gray)">취소</button><button id="baseYes" style="background:#c0392b;color:#fff">그래도 변경</button></div>
+  </div>
+</div>
 <div id="noticeModal" class="modalBack hidden">
   <div class="modal" style="width:min(520px,94vw)">
     <h2>공지 보내기</h2>
@@ -1182,6 +1197,21 @@ function targetSource(c, id){
   if(c.rotOn && c.rotList.length) return {kind:'rotate', target:c.rotList[rotIndex(c)]};
   if(c.randTarget) return {kind:'random', target:null};
   return {kind:'base', target:c.target};
+}
+/* 1-4반이 사전에 합의한 부스 기본값: 목표 10초, ±0.1초, 어려움(보정 없음), 1인 기회 1번 */
+const BOOTH_BASE={target:10, tolerance:0.1, difficulty:'hard'};
+function boothDiffs(c){
+  const d=[]; const now=Date.now();
+  if(c.target!==BOOTH_BASE.target) d.push(['목표 시간', fmtSec(c.target,2)+'초', '10초']);
+  if(Math.abs(c.tolerance-BOOTH_BASE.tolerance)>1e-9) d.push(['허용 오차', '±'+fmtSec(c.tolerance,2)+'초', '±0.1초']);
+  if(c.difficulty!==BOOTH_BASE.difficulty) d.push(['난이도', DIFF_LBL[c.difficulty], '어려움']);
+  if(c.randTarget) d.push(['랜덤 목표', '켜짐', '꺼짐']);
+  if(c.reverse) d.push(['개그 모드', '켜짐', '꺼짐']);
+  if(c.rotOn) d.push(['목표 순환', '켜짐', '꺼짐']);
+  if((c.schedule||[]).length) d.push(['시간표 예약', c.schedule.length+'개', '없음']);
+  if(Object.keys(c.padTargets||{}).length) d.push(['패드별 목표', Object.keys(c.padTargets).length+'대', '없음']);
+  if(c.goldenUntil>now) d.push(['골든 타임', '켜짐(쉬움)', '꺼짐']);
+  return d;
 }
 function hideMax(t){ return Math.max(1, Math.floor((Number(t)||10)-1)); }
 function goldenOn(c){ return (c||cfg).goldenUntil > Date.now(); }
@@ -2448,10 +2478,21 @@ const Admin = (function(){
   let cfgBusy=false;
   /* 설정 저장: 순서대로 하나씩 저장해요 (빠르게 여러 번 바꿔도 빠짐없이 반영돼요) */
   let cfgChain=Promise.resolve();
+  function askBase(list){
+    return new Promise(res=>{
+      const box=$('baseList'); box.textContent='';
+      list.forEach(([k,v,b])=>{ const r=el('div'); r.append(el('strong',null,k), el('span',null,'기본값 '+b+' →'), el('b',null,v)); box.append(r); });
+      $('baseModal').classList.remove('hidden');
+      const done=ok=>{ $('baseModal').classList.add('hidden'); $('baseYes').onclick=$('baseNo').onclick=null; res(ok); };
+      $('baseYes').onclick=()=>done(true); $('baseNo').onclick=()=>done(false);
+    });
+  }
   function saveCfg(patch, msg, plain){
     const run=async()=>{
       try{ const newPin = patch.newPin || null; const p = Object.assign({}, patch); delete p.newPin;
         const next = sanitizeCfg(Object.assign({}, cfg, p));
+        const before=boothDiffs(cfg).map(x=>x[0]+x[1]), newDiffs=boothDiffs(next).filter(x=>!before.includes(x[0]+x[1]));
+        if(newDiffs.length && !(await askBase(newDiffs))){ setTimeout(()=>listeners.cfg.forEach(f=>f()),0); toast('변경을 취소했어요. 부스 기본값을 그대로 써요'); return null; }
         const res = await adminRpc('booth_save_config',{p_cfg:next, p_new_pin:newPin});
         if(res.error || !res.data) throw new Error('fail');
         if(newPin) adminPin=newPin;
@@ -2618,6 +2659,7 @@ const Admin = (function(){
       autoState('적용하는 중…', true);
       const ok=await saveCfg(f, ch.slice(0,3).map(k=>CH_LBL[k]+' '+chVal(k,next[k])).join(' · ')+(ch.length>3?' 외 '+(ch.length-3)+'개':''));
       if(ok && !autoT){ formDirty=false; const d=new Date(); autoState('적용됐어요 · '+d.getHours()+'시 '+String(d.getMinutes()).padStart(2,'0')+'분 '+String(d.getSeconds()).padStart(2,'0')+'초'); updateRangeHint(); }
+      else if(ok===null){ formDirty=false; fillForm(); autoState('변경을 취소했어요. 부스 기본값을 그대로 써요'); }
       else if(!ok) autoState('적용하지 못했어요. 다시 바꿔 보세요', true);
     }, delay||500);
   }
@@ -2731,7 +2773,7 @@ const Admin = (function(){
         ['성공 연속 보너스','한 패드에서 3번 연속 성공하면 꽃가루가 더 많이 터지고 "N연속 성공" 표시가 나와요.'],
         ['패드 미리보기','준비, 진행 중, 결과 화면을 눌러서 지금 설정이 패드에 어떻게 보이는지 볼 수 있어요.'],
         ['설정 묶음','지금 설정 전체를 이름 붙여 저장해 둘 수 있어요(6개까지). 묶음 이름을 누르면 그 설정이 바로 모든 패드에 적용돼요. 예: "쉬운 모드", "축제 모드".']],
-      tips:['설정을 바꾸면 모든 패드 위쪽에 "목표 시간이 14초로 바뀌었어요"처럼 알림이 화면 가장자리 빛과 함께 떠요. 보통 변경은 3초, 목표·난이도·연습 모드 같은 중요한 변경은 10초 동안 보여요.','처음 오는 손님이 많을 때는 허용 오차 0.1~0.2, 난이도 쉬움을 추천해요.','목표를 바꾸면 순위판도 그 목표 기준으로 바뀌어요.']},
+      tips:['부스 기본값(1-4반 합의): 목표 10초, 허용 오차 ±0.1초, 난이도 어려움(보정 없음), 1인 기회 1번. 정확히 10.00초면 무료 음료·과자·행운거북이, ±0.1초 안이면 과자예요. 이 값에서 벗어나는 설정을 바꾸려 하면 "이 설정을 변경할까요?" 확인 창이 떠요. 위쪽 빨간 알림의 "기본값으로"를 누르면 한 번에 되돌아가요.','설정을 바꾸면 모든 패드 위쪽에 "목표 시간이 14초로 바뀌었어요"처럼 알림이 화면 가장자리 빛과 함께 떠요. 보통 변경은 3초, 목표·난이도·연습 모드 같은 중요한 변경은 10초 동안 보여요.','처음 오는 손님이 많을 때는 허용 오차 0.1~0.2, 난이도 쉬움을 추천해요.','목표를 바꾸면 순위판도 그 목표 기준으로 바뀌어요.']},
     display:{t:'화면·소리 사용법', intro:'패드 화면에 무엇을 보여주고 어떤 소리를 낼지 정해요. 바꾸면 바로 모든 패드에 적용돼요.',
       items:[
         ['진행 중 숫자 가리기','켜면 시작하고 정한 시간이 지나면 숫자가 "??"로 가려져요. 감으로 맞춰야 해서 훨씬 어려워져요.'],
@@ -2776,10 +2818,13 @@ const Admin = (function(){
     if(h.tips && h.tips.length){ const tp=el('div','helpTips'); tp.append(el('b',null,'알아두면 좋아요')); const ul=el('ul'); h.tips.forEach(x=>ul.append(el('li',null,x))); tp.append(ul); box.append(tp); }
     return box;
   }
+  function resetBase(){ saveCfg({target:10, tolerance:0.1, difficulty:'hard', randTarget:false, reverse:false, rotOn:false, schedule:[], padTargets:{}, goldenUntil:0}, '부스 기본값(10초 · ±0.1초 · 어려움)으로 되돌렸어요'); }
   function renderModeBar(){
     const b=$('modeBar'); b.textContent='';
-    const add=(k,title,sub,off)=>{ const c=el('div','modeChip '+k); c.append(el('span',null,title)); if(sub) c.append(el('small',null,sub)); const x=el('button','btn','끄기'); x.onclick=off; c.append(x); b.append(c); };
+    const add=(k,title,sub,off,lbl)=>{ const c=el('div','modeChip '+k); c.append(el('span',null,title)); if(sub) c.append(el('small',null,sub)); const x=el('button','btn',lbl||'끄기'); x.onclick=off; c.append(x); b.append(c); };
     if(cfg.practice) add('practice','연습 모드가 켜져 있습니다','기록이 저장되지 않아요',()=>saveCfg({practice:false},'연습 모드 꺼짐'));
+    const bd=boothDiffs(cfg);
+    if(bd.length) add('base','부스 기본값에서 벗어난 설정이에요', bd.map(x=>x[0]+' '+x[1]).join(', '), resetBase, '기본값으로');
     if(cfg.perf) add('perf','성능 모드가 켜져 있습니다','패드 효과를 줄여 렉 없이 돌아가요',()=>saveCfg({perf:false},'성능 모드 꺼짐'));
     b.classList.toggle('hidden', !b.childElementCount);
   }
