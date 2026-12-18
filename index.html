@@ -2639,10 +2639,10 @@ const Admin = (function(){
   function renderHelp(t){
     const wrap=$('tabHelp'); wrap.textContent='';
     const h=HELP[t]; if(!h){ wrap.classList.add('hidden'); return; } wrap.classList.remove('hidden');
-    const d=document.createElement('details'); d.className='helpBox'; d.open = LS.get('helpOpen_'+t, true)!==false;
+    const d=document.createElement('details'); d.className='helpBox'; d.open = LS.get('helpOpen2_'+t, false)===true;
     const sm=el('summary'); sm.append(el('span','helpIco','?'), el('b',null,h.t), el('span','helpHint', d.open?'접기':'펼쳐서 읽기'));
     d.append(sm, helpBody(h));
-    d.addEventListener('toggle',()=>{ LS.set('helpOpen_'+t, d.open); sm.querySelector('.helpHint').textContent=d.open?'접기':'펼쳐서 읽기'; });
+    d.addEventListener('toggle',()=>{ LS.set('helpOpen2_'+t, d.open); sm.querySelector('.helpHint').textContent=d.open?'접기':'펼쳐서 읽기'; });
     wrap.append(d);
   }
   function renderGuide(){
