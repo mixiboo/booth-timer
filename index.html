@@ -607,6 +607,13 @@ html.perf #playerScreen .mPill{max-width:none!important}
 html.perf #playerScreen .mPill .wTxt{opacity:1!important}
 html.perf #pClock{contain:layout paint}
 html.perf .confetti{display:none!important}
+/* 만든 사람 · 문의 */
+.credit{font-size:11px;line-height:1.5;color:var(--muted);opacity:.75;text-align:center;padding:0 12px}
+.credit a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.credit.fixed{position:fixed;left:0;right:0;bottom:6px;z-index:2;pointer-events:none}
+#modeScreen .credit.fixed{pointer-events:auto}
+.credit.adm{margin-top:auto;padding-top:18px;font-size:12px}
+#playerScreen.state-run .credit,#playerScreen .credit{pointer-events:none}
 /* 패드: 잠금 해제 요청, 골든 타임, 공지, 순위 발표, 카운트다운 */
 .lockIco{width:64px;height:64px;fill:none;stroke:var(--ink);stroke-width:3.5;margin-bottom:4px}
 .reqBtn{margin-top:14px;height:64px;padding:0 34px;border-radius:999px;border:2px solid var(--ink);background:transparent;color:var(--ink);font-size:22px;font-weight:800}
@@ -694,6 +701,7 @@ html.perf .confetti{display:none!important}
     <button id="modePlayer" class="modeBtn">체험 화면<small>부스 갤럭시 탭용</small></button>
     <button id="modeAdmin" class="modeBtn">관리자 화면<small>기록 · 설정 · 통계</small></button>
   </div>
+  <div class="credit fixed">Copyright © 2026 민준 · 앱에 문제가 생겼을 시 <a href="tel:01082398013">010-8239-8013</a> (최민준)으로 연락주세요 · <a href="mailto:mixi.boo.10@gmail.com">mixi.boo.10@gmail.com</a></div>
 </div>
 
 <!-- 체험 화면 -->
@@ -745,6 +753,7 @@ html.perf .confetti{display:none!important}
   </div>
   <button id="fsBtn">전체 화면으로 보기</button>
   <div class="pSpace"></div>
+  <div class="credit fixed">Copyright © 2026 민준 · 앱에 문제가 생겼을 시 010-8239-8013 (최민준)으로 연락주세요 · mixi.boo.10@gmail.com</div>
 </div>
 
 <!-- 관리자 화면 -->
@@ -1002,6 +1011,7 @@ html.perf .confetti{display:none!important}
         </div>
       </div>
     </section>
+    <div class="credit adm">Copyright © 2026 민준 · 앱에 문제가 생겼을 시 <a href="tel:01082398013">010-8239-8013</a> (최민준)으로 연락주세요 · <a href="mailto:mixi.boo.10@gmail.com">mixi.boo.10@gmail.com</a></div>
   </main>
 </div>
 
