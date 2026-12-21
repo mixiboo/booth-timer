@@ -148,6 +148,12 @@ details.offPads summary{cursor:pointer;font-weight:700;color:var(--muted);font-s
 #playerScreen.vRun #rankBox{transform:scale(.82);transform-origin:top right}
 #playerScreen.vRun #clock{font-size:min(13vw,32vh)}
 #playerScreen.hcRun{overflow:hidden}
+#hcInfo{background:#1d1d1f;color:#fff;border-radius:18px;padding:14px 22px;max-width:560px;text-align:left;box-shadow:0 8px 24px rgba(0,0,0,.18);transform:rotate(-1.2deg)}
+#hcInfo .hcHead{display:inline-block;background:#e8211a;color:#fff;font-weight:900;font-size:15px;padding:3px 12px;border-radius:99px;margin-bottom:8px;letter-spacing:.05em}
+#hcInfo ul{margin:0;padding-left:20px;font-size:17px;font-weight:600;line-height:1.6}
+#hcInfo .hcTip{margin-top:6px;font-size:14px;color:#ffd84a;font-weight:700}
+html.perf #hcInfo{transform:none;box-shadow:none}
+@media (max-height:720px){#hcInfo{padding:8px 16px}#hcInfo .hcHead{font-size:12px;margin-bottom:4px}#hcInfo ul{font-size:14px;line-height:1.45}#hcInfo .hcTip{font-size:12px;margin-top:3px}}
 #resultBadge.hcFk{color:#e0a100;animation:fkPop .35s cubic-bezier(.3,1.6,.5,1)}
 @keyframes fkPop{from{transform:scale(.4) rotate(-8deg)}to{transform:none}}
 #playerScreen.hcRun #clock{position:relative;z-index:5;pointer-events:none;will-change:transform}
@@ -773,6 +779,7 @@ html.perf .confetti{display:none!important}
     <div id="podium"></div>
     <div class="targetBig"><span class="num" id="rTarget">10.00</span>초에 맞춰 멈추세요</div>
     <div class="subNote" id="rTol">±0.10초 안이면 성공이에요</div>
+    <div id="hcInfo" class="hidden"><div class="hcHead">하드코어 모드</div><ul><li>숫자가 화면을 마구 도망다녀요</li><li>시간이 가끔 거꾸로 가요</li><li>화면에 뜨는 말도 다 믿지는 마세요</li></ul><div class="hcTip">판정은 진짜 시간으로! 마음속으로 세는 게 제일 정확해요</div></div>
   </div>
 
   <!-- 진행 / 결과 공용 숫자 -->
@@ -1750,6 +1757,7 @@ const Player = (function(){
   function renderReady(){
     $('rTarget').textContent = fmtSec(cfg.reverse ? 0 : curTarget, cfg.decimals);
     $('rTol').textContent = (cfg.practice ? '연습 모드! 기록은 남지 않아요 · ' : '')+(curRand ? '랜덤 목표! ' : '')+(cfg.hardcore ? '하드코어! 시간을 믿지 마세요 · ' : '')+(cfg.reverse ? '개그 모드! '+fmtSec(curTarget,cfg.decimals)+'초부터 거꾸로 내려가요 · ' : '')+'±'+fmtSec(cfg.tolerance, cfg.decimals)+'초 안이면 성공이에요';
+    $('hcInfo').classList.toggle('hidden', !cfg.hardcore);
     showGold();
   }
   function applyCfg(){
