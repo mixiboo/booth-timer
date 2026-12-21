@@ -148,6 +148,8 @@ details.offPads summary{cursor:pointer;font-weight:700;color:var(--muted);font-s
 #playerScreen.vRun #rankBox{transform:scale(.82);transform-origin:top right}
 #playerScreen.vRun #clock{font-size:min(13vw,32vh)}
 #playerScreen.hcRun{overflow:hidden}
+#resultBadge.hcFk{color:#e0a100;animation:fkPop .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes fkPop{from{transform:scale(.4) rotate(-8deg)}to{transform:none}}
 #playerScreen.hcRun #clock{position:relative;z-index:5;pointer-events:none;will-change:transform}
 .phPanel{display:flex;flex-direction:column;align-items:center;gap:14px;width:100%}
 .phPanel h2{word-break:keep-all;line-height:1.35}
@@ -931,6 +933,7 @@ html.perf .confetti{display:none!important}
             <div class="swRow hcRow"><div class="t">└ 움직임 강도<small>숫자가 얼마나 멀리, 많이 기울며 돌아다닐지</small></div><select id="sHcMove" class="numIn" style="width:170px;font-size:15px"></select></div>
             <div class="swRow hcRow"><div class="t">└ 시간 흔들림<small>시간이 한 번에 얼마나 크게 뒤로 감길지</small></div><select id="sHcJump" class="numIn" style="width:170px;font-size:15px"></select></div>
             <div class="swRow hcRow"><div class="t">└ 흔들림 빈도<small>시간이 얼마나 자주 감길지</small></div><select id="sHcFreq" class="numIn" style="width:170px;font-size:15px"></select></div>
+            <div class="swRow hcRow"><div class="t">└ 페이크 실패<small>도전 중에 한 번 "실패!" 화면을 보여주고, "사실 페이크임" 하면서 시간이 다시 이어져요</small></div><input type="checkbox" class="sw" id="sHcFake"></div>
             <div class="swRow"><div class="t">소수점</div><select id="sDec" class="numIn" style="width:170px;font-size:15px"><option value="2">2자리 (0.01초)</option><option value="3">3자리 (0.001초)</option></select></div>
           </div>
           <div class="card stCard" data-cat="display">
@@ -1195,11 +1198,11 @@ html.perf .confetti{display:none!important}
 'use strict';
 
 /* ================= 공통 ================= */
-const DEFAULTS = {target:10, tolerance:0.1, decimals:2, bgm:true, volume:0.7, showNumbers:true, locked:false, offset:0, difficulty:'hard', hide3:false, hideSec:3, reverse:false, hardcore:false, hcMove:3, hcJump:3, hcFreq:3, theme:'light',
+const DEFAULTS = {target:10, tolerance:0.1, decimals:2, bgm:true, volume:0.7, showNumbers:true, locked:false, offset:0, difficulty:'hard', hide3:false, hideSec:3, reverse:false, hardcore:false, hcMove:4, hcJump:3, hcFreq:3, hcFake:true, theme:'light',
   lockedPads:[], countdown:false, randTarget:false, randMin:5, randMax:15, streak:true, bgmType:'heart', goldenUntil:0, presets:[], qrJoin:false, qrUrl:'',
   practice:false, perf:false, autoStop:0, rotOn:false, rotList:[4,7,10,14], rotEvery:5, rotSince:0, padTargets:{}, schedule:[]};
 const BGM_TYPES = {heart:'심장 박동', arcade:'아케이드', drone:'잔잔한 긴장'};
-const PRESET_KEYS = ['practice','perf','autoStop','target','tolerance','difficulty','decimals','bgm','bgmType','volume','hide3','hideSec','reverse','hardcore','hcMove','hcJump','hcFreq','countdown','randTarget','randMin','randMax','streak'];
+const PRESET_KEYS = ['practice','perf','autoStop','target','tolerance','difficulty','decimals','bgm','bgmType','volume','hide3','hideSec','reverse','hardcore','hcMove','hcJump','hcFreq','hcFake','countdown','randTarget','randMin','randMax','streak'];
 const SNAP_MS = {easy:100, normal:50, hard:0};
 const DIFF_LBL = {easy:'쉬움', normal:'보통', hard:'어려움'};
 const THEMES = [
@@ -1238,7 +1241,7 @@ function sanitizeCfg(d){
   if(!isFinite(c.volume)) c.volume = DEFAULTS.volume;
   c.offset = Math.min(1, Math.max(-1, Number(c.offset)||0));
   if(!THEMES.some(t=>t.id===c.theme)) c.theme='light';
-  if(!(c.difficulty in SNAP_MS)) c.difficulty='hard'; c.hide3=!!c.hide3; c.reverse=!!c.reverse; c.hardcore=!!c.hardcore; ['hcMove','hcJump','hcFreq'].forEach(k=>{ let v=Math.round(Number(c[k])); if(!isFinite(v)) v=3; c[k]=Math.max(k==='hcFreq'?1:0, Math.min(5,v)); });
+  if(!(c.difficulty in SNAP_MS)) c.difficulty='hard'; c.hide3=!!c.hide3; c.reverse=!!c.reverse; c.hardcore=!!c.hardcore; c.hcFake=c.hcFake!==false; ['hcMove','hcJump','hcFreq'].forEach(k=>{ let v=Math.round(Number(c[k])); if(!isFinite(v)) v=(k==='hcMove'?4:3); c[k]=Math.max(k==='hcFreq'?1:0, Math.min(5,v)); });
   c.countdown=!!c.countdown; c.randTarget=!!c.randTarget; c.streak=c.streak!==false;
   c.randMin = Math.min(60, Math.max(2, Math.round(Number(c.randMin))||5));
   c.randMax = Math.min(90, Math.max(c.randMin, Math.round(Number(c.randMax))||15));
@@ -1770,7 +1773,7 @@ const Player = (function(){
     else if(tgt<cfg.randMin || tgt>cfg.randMax){ tgt=cfg.randMin + Math.floor(Math.random()*(cfg.randMax-cfg.randMin+1)); }
     curRand = src.target==null; curTarget=tgt;
     if(!!cfg.practice!==!!last.practice){ last.no = cfg.practice ? 0 : nextNo(); if(!cfg.practice) localNo=last.no; }
-    Object.assign(last, {practice: cfg.practice, autoStop: cfg.autoStop, target: tgt, tolerance: cfg.tolerance, decimals: cfg.decimals, offset: cfg.offset, snap: SNAP_MS[effDiff()]||0, hide3: cfg.hide3, hideSec: Math.min(cfg.hideSec, hideMax(tgt)), reverse: cfg.reverse, hard: cfg.hardcore, hcMove: cfg.hcMove, hcJump: cfg.hcJump, hcFreq: cfg.hcFreq});
+    Object.assign(last, {practice: cfg.practice, autoStop: cfg.autoStop, target: tgt, tolerance: cfg.tolerance, decimals: cfg.decimals, offset: cfg.offset, snap: SNAP_MS[effDiff()]||0, hide3: cfg.hide3, hideSec: Math.min(cfg.hideSec, hideMax(tgt)), reverse: cfg.reverse, hard: cfg.hardcore, hcMove: cfg.hcMove, hcJump: cfg.hcJump, hcFreq: cfg.hcFreq, hcFake: cfg.hcFake});
     if(!last.hard) hcReset();
     if(state==='run'){
       const key = cfg.bgm ? [cfg.volume, tgt, cfg.bgmType].join('|') : '';
@@ -1794,11 +1797,38 @@ const Player = (function(){
   });
   /* 하드코어 모드: 화면 속 시간이 갑자기 뒤로 갔다가 빠르게 따라오고, 숫자가 화면을 돌아다녀요 (판정은 실제 시간) */
   let hc=null;
-  function hcReset(){ hc=null; clock.style.transform=''; $('playerScreen').classList.remove('hcRun'); }
+  function hcReset(){ if(hc && hc.fk) hcFakeEnd(); hc=null; clock.style.transform=''; $('playerScreen').classList.remove('hcRun'); }
   function hcGap(){ const f=last.hcFreq||3; return (3600-f*560)*(0.5+Math.random()); }
+  /* 페이크 실패: 결과 화면처럼 "실패!"를 보여주다가 "사실 페이크임"과 함께 진행 화면으로 돌아와요. 실제 시간은 계속 흘러요 */
+  function hcFakeStart(el){
+    const fakeMs = Math.max(300, el + (Math.random()<.5?-1:1)*(300+Math.random()*1400));
+    hc.fk={s:performance.now(), txt: last.reverse ? fmtClockS(Math.round(last.target*1000-fakeMs), last.decimals) : fmtClock(fakeMs, last.decimals), ph:0};
+    const ps=$('playerScreen'); ps.classList.remove('vRun'); ps.classList.add('vResult');
+    $('bRun').classList.add('hidden'); $('runHint').classList.add('hidden');
+    const b=$('resultBadge'); b.className='no'; b.textContent=pick(['실패!','실패! 아깝네요..','실패! 조금 빨랐어요','실패! 겨우 이것밖에 안되세요?']);
+    const dt=$('resultDetail'); dt.textContent=(last.no?last.no+'번 유저  ·  ':'')+'목표 '+fmtSec(last.target,last.decimals)+'초  ·  오차 '+fmtErr(Math.round(fakeMs-last.target*1000),last.decimals)+'초'; dt.classList.remove('hidden'); b.classList.remove('hidden');
+    void b.offsetWidth; b.classList.add('reveal');
+    const pc=$('pClock'); pc.classList.remove('shake'); void pc.offsetWidth; pc.classList.add('shake');
+    clock.style.transform=''; clock.textContent=hc.fk.txt;
+    if(!cfg.perf) Audio.result(false, cfg.volume);
+  }
+  function hcFakeEnd(quiet){
+    const ps=$('playerScreen'); ps.classList.add('vRun'); ps.classList.remove('vResult');
+    const b=$('resultBadge'); b.className=''; b.classList.add('hidden'); b.textContent=''; $('resultDetail').classList.add('hidden'); $('resultDetail').textContent='';
+    if(!quiet && state==='run'){ $('bRun').classList.remove('hidden'); $('runHint').classList.remove('hidden'); }
+    if(hc) hc.fk=null;
+  }
   function hcShown(el){
     const now=performance.now(), J=last.hcJump, M=last.hcMove;
-    if(!hc) hc={next: now+hcGap(), g:null, ph:Math.random()*6.28};
+    if(!hc){ const T=last.target*1000; hc={next: now+hcGap(), g:null, ph:Math.random()*6.28, x:0, y:0, vx:0, vy:0, lt:now, fk:null,
+      fakeAt: (last.hcFake && T>=4000) ? 2000+Math.random()*Math.max(500, T-4500) : -1}; }
+    /* 페이크 실패 */
+    if(hc.fk){
+      const t=now-hc.fk.s;
+      if(t>1700 && hc.fk.ph===0){ hc.fk.ph=1; const b=$('resultBadge'); b.className='hcFk'; b.textContent=pick(['사실 훼이크임 ㅋㅋ','속았죠? 훼이크예요!','훼이크~ 아직 진행 중!']); }
+      if(t>2700){ hcFakeEnd(); }
+      else return null;
+    } else if(hc.fakeAt>0 && el>=hc.fakeAt){ hc.fakeAt=-1; hcFakeStart(el); return null; }
     if(!hc.g && J>0 && now>=hc.next){ hc.g={s:now, amt:Math.min(J*(130+Math.random()*320), Math.max(250, el*0.6)), back:200+Math.random()*400, up:300+Math.random()*450}; }
     if(J===0) hc.g=null;
     let off=0;
@@ -1811,11 +1841,22 @@ const Player = (function(){
     const ps=$('playerScreen');
     if(M>0){
       if(!ps.classList.contains('hcRun')) ps.classList.add('hcRun');
-      const k=(now/1000)*(0.45+M*0.15)+hc.ph, a=M/5;
-      const W=(ps.clientWidth||innerWidth), H=(ps.clientHeight||innerHeight), cw=clock.offsetWidth||0, chh=clock.offsetHeight||0;
-      const ax=Math.max(0,(W-cw)/2-16)*a, ay=Math.max(0,(H-chh)/2-16)*a;
-      const x=Math.sin(k*0.9)*ax*0.9+Math.sin(k*2.3)*ax*0.1, y=Math.sin(k*1.3+1)*ay*0.85, r=Math.sin(k*1.7)*M*2.5;
-      clock.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+r.toFixed(1)+'deg)';
+      /* 화면 끝에서 끝까지 튕기며 돌아다녀요. 강도가 셀수록 빠르고 작아지고 많이 돌아요 */
+      const dt=Math.min(60, now-hc.lt)/1000; hc.lt=now;
+      const k=now/1000+hc.ph, sc=Math.max(.35, .78-M*.07) + Math.sin(k*3.1)*.05*M/5;
+      const prev=clock.style.transform; clock.style.transform='';
+      const r0=clock.getBoundingClientRect(), pr=ps.getBoundingClientRect(); clock.style.transform=prev;
+      const cx=r0.left+r0.width/2-pr.left, cy=r0.top+r0.height/2-pr.top, hw=r0.width*sc/2, hh=r0.height*sc/2;
+      const minX=hw-cx+6, maxX=pr.width-hw-cx-6, minY=hh-cy+6, maxY=pr.height-hh-cy-6;
+      const sp=220+M*170;
+      if(!hc.vx){ const a=Math.random()*6.28; hc.vx=Math.cos(a)*sp; hc.vy=Math.sin(a)*sp; if(Math.abs(hc.vy)<sp*.3) hc.vy=sp*.5; }
+      const cur=Math.hypot(hc.vx,hc.vy)||1; hc.vx*=sp/cur; hc.vy*=sp/cur;
+      if(M>=3 && Math.random()<dt*M*0.25){ const a=Math.random()*6.28; hc.vx=Math.cos(a)*sp; hc.vy=Math.sin(a)*sp; }
+      hc.x+=hc.vx*dt; hc.y+=hc.vy*dt;
+      if(hc.x<minX){ hc.x=minX; hc.vx=Math.abs(hc.vx); } if(hc.x>maxX){ hc.x=maxX; hc.vx=-Math.abs(hc.vx); }
+      if(hc.y<minY){ hc.y=minY; hc.vy=Math.abs(hc.vy); } if(hc.y>maxY){ hc.y=maxY; hc.vy=-Math.abs(hc.vy); }
+      const rot=Math.sin(k*(1.5+M*.5))*M*7;
+      clock.style.transform='translate('+hc.x.toFixed(1)+'px,'+hc.y.toFixed(1)+'px) rotate('+rot.toFixed(1)+'deg) scale('+sc.toFixed(3)+')';
     } else if(clock.style.transform){ clock.style.transform=''; ps.classList.remove('hcRun'); }
     return Math.max(0, el-off);
   }
@@ -1825,6 +1866,7 @@ const Player = (function(){
     const veil = last.hide3 && el > last.hideSec*1000;
     if(clock.classList.contains('veiled')!==veil) clock.classList.toggle('veiled', veil);
     const sh = last.hard ? hcShown(el) : el;
+    if(sh===null){ raf = requestAnimationFrame(frame); return; }
     const txt = veil ? '??:??.'+(cfg.decimals===3?'???':'??')
       : last.reverse ? fmtClockS(Math.round(last.target*1000) - truncMs(Math.max(0,Math.floor(sh)), cfg.decimals), cfg.decimals)
       : fmtClock(Math.max(0,sh), cfg.decimals);
@@ -1835,7 +1877,7 @@ const Player = (function(){
     if(state!=='ready') return;
     closeQr();
     Audio.unlock();
-    last = {practice: cfg.practice, autoStop: cfg.autoStop, no: cfg.practice ? 0 : nextNo(), target: curTarget, tolerance: cfg.tolerance, decimals: cfg.decimals, offset: cfg.offset, snap: SNAP_MS[effDiff()]||0, hide3: cfg.hide3, hideSec: Math.min(cfg.hideSec, hideMax(curTarget)), reverse: cfg.reverse, hard: cfg.hardcore, hcMove: cfg.hcMove, hcJump: cfg.hcJump, hcFreq: cfg.hcFreq};
+    last = {practice: cfg.practice, autoStop: cfg.autoStop, no: cfg.practice ? 0 : nextNo(), target: curTarget, tolerance: cfg.tolerance, decimals: cfg.decimals, offset: cfg.offset, snap: SNAP_MS[effDiff()]||0, hide3: cfg.hide3, hideSec: Math.min(cfg.hideSec, hideMax(curTarget)), reverse: cfg.reverse, hard: cfg.hardcore, hcMove: cfg.hcMove, hcJump: cfg.hcJump, hcFreq: cfg.hcFreq, hcFake: cfg.hcFake};
     hcReset();
     if(!last.practice) localNo = last.no;
     const pR = $('podium').getBoundingClientRect();
@@ -1874,8 +1916,8 @@ const Player = (function(){
     const snapped = last.snap>0 && Math.abs(errMs) <= last.snap;
     const shownMs = snapped ? tMs : judged, shownErr = snapped ? 0 : errMs;
     const ok = snapped || Math.abs(errMs) <= Math.round(last.tolerance*1000);
-    state='result'; resultAt=Date.now(); setView('result'); startAutoBack();
     hcReset();
+    state='result'; resultAt=Date.now(); setView('result'); startAutoBack();
     clock.classList.remove('veiled','pop'); void clock.offsetWidth; clock.classList.add('pop');
     clock.textContent = last.reverse ? fmtClockS(tMs - shownMs, dec) : fmtClock(shownMs, dec);
     const b=$('resultBadge'); b.textContent=''; b.className = ok?'ok':'no';
@@ -2196,7 +2238,7 @@ const Player = (function(){
     if(a.countdown!==b.countdown) add(b.countdown ? '3-2-1 카운트다운이 켜졌어요' : '3-2-1 카운트다운이 꺼졌어요');
     if(a.reverse!==b.reverse) add(b.reverse ? '개그 모드가 켜졌어요. 0초에 맞춰 멈추세요' : '개그 모드가 꺼졌어요', true);
     if(a.hardcore!==b.hardcore) add(b.hardcore ? '하드코어 모드가 켜졌어요. 시간이 거꾸로 가고 화면을 돌아다녀요!' : '하드코어 모드가 꺼졌어요', true);
-    if(b.hardcore && a.hardcore===b.hardcore && (a.hcMove!==b.hcMove||a.hcJump!==b.hcJump||a.hcFreq!==b.hcFreq)) add('하드코어 세부 설정이 바뀌었어요');
+    if(b.hardcore && a.hardcore===b.hardcore && (a.hcMove!==b.hcMove||a.hcJump!==b.hcJump||a.hcFreq!==b.hcFreq||a.hcFake!==b.hcFake)) add('하드코어 세부 설정이 바뀌었어요');
     if(a.bgm!==b.bgm) add(b.bgm ? 'BGM이 켜졌어요' : 'BGM이 꺼졌어요');
     if(a.bgmType!==b.bgmType) add('BGM이 '+BGM_TYPES[b.bgmType]+'(으)로 바뀌었어요');
     if(a.volume!==b.volume) add('소리 크기가 '+Math.round(b.volume*100)+'%로 바뀌었어요');
@@ -2717,7 +2759,7 @@ const Admin = (function(){
     setV('sTarget',c.target); setV('sTol',c.tolerance); setV('sDec',String(c.decimals));
     $('sVol').value=Math.round(c.volume*100); $('volLbl').textContent=Math.round(c.volume*100)+'%';
     $('sDiff').value=c.difficulty; $('sBgmType').value=c.bgmType;
-    $('sBgm').checked=c.bgm; $('sHide3').checked=c.hide3; hideSecForm=c.hideSec; $('sReverse').checked=c.reverse; $('sHard').checked=c.hardcore; $('sHcMove').value=c.hcMove; $('sHcJump').value=c.hcJump; $('sHcFreq').value=c.hcFreq;
+    $('sBgm').checked=c.bgm; $('sHide3').checked=c.hide3; hideSecForm=c.hideSec; $('sReverse').checked=c.reverse; $('sHard').checked=c.hardcore; $('sHcMove').value=c.hcMove; $('sHcJump').value=c.hcJump; $('sHcFreq').value=c.hcFreq; $('sHcFake').checked=c.hcFake;
     $('sCount').checked=c.countdown; $('sRand').checked=c.randTarget; setV('sRandMin',c.randMin); setV('sRandMax',c.randMax); $('sStreak').checked=c.streak;
     if(!src){ formDirty=false; }
     renderDiff(); renderBgm(); showThemeNow(); renderChips(); renderPresets(); updateRangeHint();
@@ -2728,12 +2770,12 @@ const Admin = (function(){
   }
   function readForm(){
     return {target:Number($('sTarget').value), tolerance:Number($('sTol').value), decimals:Number($('sDec').value), volume:Number($('sVol').value)/100, offset:0, difficulty:$('sDiff').value,
-      hide3:$('sHide3').checked, hideSec:hideSecForm, reverse:$('sReverse').checked, hardcore:$('sHard').checked, hcMove:Number($('sHcMove').value), hcJump:Number($('sHcJump').value), hcFreq:Number($('sHcFreq').value), showNumbers:true, bgm:$('sBgm').checked, bgmType:$('sBgmType').value,
+      hide3:$('sHide3').checked, hideSec:hideSecForm, reverse:$('sReverse').checked, hardcore:$('sHard').checked, hcMove:Number($('sHcMove').value), hcJump:Number($('sHcJump').value), hcFreq:Number($('sHcFreq').value), hcFake:$('sHcFake').checked, showNumbers:true, bgm:$('sBgm').checked, bgmType:$('sBgmType').value,
       countdown:$('sCount').checked, randTarget:$('sRand').checked, randMin:Number($('sRandMin').value), randMax:Number($('sRandMax').value), streak:$('sStreak').checked,
       newPin:($('sPin').value.replace(/\D/g,'')||null)};
   }
   function formCfg(){ return sanitizeCfg(Object.assign({}, cfg, readForm())); }
-  const CH_LBL={target:'목표 시간',tolerance:'허용 오차',difficulty:'난이도',decimals:'소수점',bgm:'BGM',bgmType:'BGM 종류',volume:'볼륨',hide3:'숫자 가리기',hideSec:'가리는 시간',reverse:'개그 모드',hardcore:'하드코어 모드',hcMove:'하드코어 움직임',hcJump:'하드코어 시간 흔들림',hcFreq:'하드코어 빈도',countdown:'카운트다운',randTarget:'랜덤 목표',randMin:'랜덤 최소',randMax:'랜덤 최대',streak:'연속 성공 보너스',
+  const CH_LBL={target:'목표 시간',tolerance:'허용 오차',difficulty:'난이도',decimals:'소수점',bgm:'BGM',bgmType:'BGM 종류',volume:'볼륨',hide3:'숫자 가리기',hideSec:'가리는 시간',reverse:'개그 모드',hardcore:'하드코어 모드',hcMove:'하드코어 움직임',hcJump:'하드코어 시간 흔들림',hcFreq:'하드코어 빈도',hcFake:'페이크 실패',countdown:'카운트다운',randTarget:'랜덤 목표',randMin:'랜덤 최소',randMax:'랜덤 최대',streak:'연속 성공 보너스',
     practice:'연습 모드',perf:'성능 모드',autoStop:'자동 정지',rotOn:'목표 순환',rotList:'순환 순서',rotEvery:'순환 간격',rotSince:'목표 순환',schedule:'시간표 예약',padTargets:'패드별 목표',goldenUntil:'골든 타임'};
   const HC_LV={hcMove:['안 움직임','아주 약하게','약하게','보통','세게','최강'], hcJump:['안 흔들림','아주 약하게','약하게','보통','세게','최강'], hcFreq:['','가끔','조금 드물게','보통','자주','쉴 새 없이']};
   function hcOpts(k){ return HC_LV[k].map((l,i)=>l?'<option value="'+i+'">'+l+'</option>':'').join(''); }
@@ -2810,7 +2852,7 @@ const Admin = (function(){
       b.onclick=()=>{ $('sBgmType').value=k; formDirty=true; renderBgm(); updateRangeHint(); }; box.append(b); });
   }
   ['sTarget','sTol','sDec','sVol','sBgm','sHide3','sReverse','sHard','sCount','sRand','sRandMin','sRandMax','sStreak'].forEach(id=>$(id).addEventListener('input',()=>{ formDirty=true; if(id==='sVol') $('volLbl').textContent=$('sVol').value+'%'; if(id==='sTarget') renderChips(); updateRangeHint(); }));
-  ['sBgm','sHide3','sReverse','sHard','sHcMove','sHcJump','sHcFreq','sCount','sRand','sStreak','sDec'].forEach(id=>$(id).addEventListener('change',()=>{ formDirty=true; updateRangeHint(); }));
+  ['sBgm','sHide3','sReverse','sHard','sHcMove','sHcJump','sHcFreq','sHcFake','sCount','sRand','sStreak','sDec'].forEach(id=>$(id).addEventListener('change',()=>{ formDirty=true; updateRangeHint(); }));
   /* 바꾸면 바로 적용: 마지막으로 만진 뒤 0.5초가 지나면 저장해요 (숫자 칸은 다 적을 때까지 1초 기다려요) */
   let autoT=0;
   function autoState(txt, busy){ const a=$('autoState'); a.classList.toggle('busy', !!busy); a.querySelector('span').textContent=txt; }
@@ -2955,7 +2997,7 @@ const Admin = (function(){
         ['시작 전 3-2-1 카운트다운','켜면 시작 버튼을 누른 뒤 3, 2, 1을 세고 나서 타이머가 시작돼요. 준비할 시간이 생겨요.'],
         ['개그 모드','목표 시간부터 거꾸로 내려가요. 0초에 맞춰 멈추면 성공이에요.'],
         ['하드코어 모드','도전 중에 화면 속 시간이 갑자기 뒤로 갔다가 빠르게 다시 따라오고, 숫자가 화면 여기저기를 돌아다녀요. 화면만 장난치는 거라 판정은 실제로 흐른 시간으로 해요. 개그 모드, 숫자 가리기와 같이 켤 수도 있어요.'],
-        ['하드코어 세부 설정','하드코어 모드를 켜면 아래에 세 가지가 나와요. 움직임 강도는 숫자가 얼마나 멀리·많이 기울며 돌아다닐지(안 움직임~최강), 시간 흔들림은 한 번에 얼마나 크게 뒤로 감길지(안 흔들림~최강), 흔들림 빈도는 얼마나 자주 감길지(가끔~쉴 새 없이)예요. 기본은 모두 보통이에요.'],
+        ['하드코어 세부 설정','하드코어 모드를 켜면 아래에 세 가지가 나와요. 움직임 강도는 숫자가 얼마나 멀리·많이 기울며 돌아다닐지(안 움직임~최강), 시간 흔들림은 한 번에 얼마나 크게 뒤로 감길지(안 흔들림~최강), 흔들림 빈도는 얼마나 자주 감길지(가끔~쉴 새 없이)예요. 기본은 움직임 세게, 나머지는 보통이에요. 페이크 실패를 켜 두면 도전 중에 한 번 가짜 "실패!" 화면이 뜨고, 잠시 뒤 "사실 페이크임" 하면서 시간이 다시 보여요. 그동안에도 실제 시간은 계속 흐르고, 화면을 누르면 실제 시간으로 멈춰요.'],
         ['소수점','화면에 소수점 둘째 자리(0.01초)까지 보여줄지, 셋째 자리(0.001초)까지 보여줄지 골라요.'],
         ['긴장감 BGM','타이머가 도는 동안 긴장감 있는 소리를 틀어요. 끄면 조용해요.'],
         ['BGM 종류','심장 박동, 아케이드, 잔잔한 긴장 중에 골라요. "BGM 미리 듣기"로 들어볼 수 있어요.'],
