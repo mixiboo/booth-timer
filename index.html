@@ -390,6 +390,7 @@ input.sw:checked::after{left:23px}
 .stTitle{font-size:17px;font-weight:800;color:var(--ink);margin-bottom:6px}
 .swRow{display:flex;align-items:center;gap:12px;padding:9px 0;border-top:1px solid var(--line)}
 .swRow.col{flex-wrap:wrap}
+.swRow.hcRow{padding-left:8px}.swRow.hcRow .t{font-weight:500}
 .swRow .t{flex:1;font-size:15px;font-weight:600;min-width:140px}
 .swRow .t small{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-top:2px}
 .numIn{height:44px;border-radius:12px;border:2px solid var(--line);padding:0 12px;font-size:17px;width:120px;background:#fff}
@@ -927,6 +928,9 @@ html.perf .confetti{display:none!important}
             <div class="swRow"><div class="t">시작 전 3-2-1 카운트다운</div><input type="checkbox" class="sw" id="sCount"></div>
             <div class="swRow"><div class="t">개그 모드<small>목표 시간부터 거꾸로 내려가요. 0초에 맞춰 멈추면 돼요</small></div><input type="checkbox" class="sw" id="sReverse"></div>
             <div class="swRow"><div class="t">하드코어 모드<small>도전 중에 시간이 갑자기 뒤로 갔다가 다시 앞으로 가고, 숫자가 화면을 돌아다녀요. 판정은 실제 시간으로 해요</small></div><input type="checkbox" class="sw" id="sHard"></div>
+            <div class="swRow hcRow"><div class="t">└ 움직임 강도<small>숫자가 얼마나 멀리, 많이 기울며 돌아다닐지</small></div><select id="sHcMove" class="numIn" style="width:170px;font-size:15px"></select></div>
+            <div class="swRow hcRow"><div class="t">└ 시간 흔들림<small>시간이 한 번에 얼마나 크게 뒤로 감길지</small></div><select id="sHcJump" class="numIn" style="width:170px;font-size:15px"></select></div>
+            <div class="swRow hcRow"><div class="t">└ 흔들림 빈도<small>시간이 얼마나 자주 감길지</small></div><select id="sHcFreq" class="numIn" style="width:170px;font-size:15px"></select></div>
             <div class="swRow"><div class="t">소수점</div><select id="sDec" class="numIn" style="width:170px;font-size:15px"><option value="2">2자리 (0.01초)</option><option value="3">3자리 (0.001초)</option></select></div>
           </div>
           <div class="card stCard" data-cat="display">
@@ -1191,11 +1195,11 @@ html.perf .confetti{display:none!important}
 'use strict';
 
 /* ================= 공통 ================= */
-const DEFAULTS = {target:10, tolerance:0.1, decimals:2, bgm:true, volume:0.7, showNumbers:true, locked:false, offset:0, difficulty:'hard', hide3:false, hideSec:3, reverse:false, hardcore:false, theme:'light',
+const DEFAULTS = {target:10, tolerance:0.1, decimals:2, bgm:true, volume:0.7, showNumbers:true, locked:false, offset:0, difficulty:'hard', hide3:false, hideSec:3, reverse:false, hardcore:false, hcMove:3, hcJump:3, hcFreq:3, theme:'light',
   lockedPads:[], countdown:false, randTarget:false, randMin:5, randMax:15, streak:true, bgmType:'heart', goldenUntil:0, presets:[], qrJoin:false, qrUrl:'',
   practice:false, perf:false, autoStop:0, rotOn:false, rotList:[4,7,10,14], rotEvery:5, rotSince:0, padTargets:{}, schedule:[]};
 const BGM_TYPES = {heart:'심장 박동', arcade:'아케이드', drone:'잔잔한 긴장'};
-const PRESET_KEYS = ['practice','perf','autoStop','target','tolerance','difficulty','decimals','bgm','bgmType','volume','hide3','hideSec','reverse','hardcore','countdown','randTarget','randMin','randMax','streak'];
+const PRESET_KEYS = ['practice','perf','autoStop','target','tolerance','difficulty','decimals','bgm','bgmType','volume','hide3','hideSec','reverse','hardcore','hcMove','hcJump','hcFreq','countdown','randTarget','randMin','randMax','streak'];
 const SNAP_MS = {easy:100, normal:50, hard:0};
 const DIFF_LBL = {easy:'쉬움', normal:'보통', hard:'어려움'};
 const THEMES = [
@@ -1234,7 +1238,7 @@ function sanitizeCfg(d){
   if(!isFinite(c.volume)) c.volume = DEFAULTS.volume;
   c.offset = Math.min(1, Math.max(-1, Number(c.offset)||0));
   if(!THEMES.some(t=>t.id===c.theme)) c.theme='light';
-  if(!(c.difficulty in SNAP_MS)) c.difficulty='hard'; c.hide3=!!c.hide3; c.reverse=!!c.reverse; c.hardcore=!!c.hardcore;
+  if(!(c.difficulty in SNAP_MS)) c.difficulty='hard'; c.hide3=!!c.hide3; c.reverse=!!c.reverse; c.hardcore=!!c.hardcore; ['hcMove','hcJump','hcFreq'].forEach(k=>{ let v=Math.round(Number(c[k])); if(!isFinite(v)) v=3; c[k]=Math.max(k==='hcFreq'?1:0, Math.min(5,v)); });
   c.countdown=!!c.countdown; c.randTarget=!!c.randTarget; c.streak=c.streak!==false;
   c.randMin = Math.min(60, Math.max(2, Math.round(Number(c.randMin))||5));
   c.randMax = Math.min(90, Math.max(c.randMin, Math.round(Number(c.randMax))||15));
@@ -1766,7 +1770,7 @@ const Player = (function(){
     else if(tgt<cfg.randMin || tgt>cfg.randMax){ tgt=cfg.randMin + Math.floor(Math.random()*(cfg.randMax-cfg.randMin+1)); }
     curRand = src.target==null; curTarget=tgt;
     if(!!cfg.practice!==!!last.practice){ last.no = cfg.practice ? 0 : nextNo(); if(!cfg.practice) localNo=last.no; }
-    Object.assign(last, {practice: cfg.practice, autoStop: cfg.autoStop, target: tgt, tolerance: cfg.tolerance, decimals: cfg.decimals, offset: cfg.offset, snap: SNAP_MS[effDiff()]||0, hide3: cfg.hide3, hideSec: Math.min(cfg.hideSec, hideMax(tgt)), reverse: cfg.reverse, hard: cfg.hardcore});
+    Object.assign(last, {practice: cfg.practice, autoStop: cfg.autoStop, target: tgt, tolerance: cfg.tolerance, decimals: cfg.decimals, offset: cfg.offset, snap: SNAP_MS[effDiff()]||0, hide3: cfg.hide3, hideSec: Math.min(cfg.hideSec, hideMax(tgt)), reverse: cfg.reverse, hard: cfg.hardcore, hcMove: cfg.hcMove, hcJump: cfg.hcJump, hcFreq: cfg.hcFreq});
     if(!last.hard) hcReset();
     if(state==='run'){
       const key = cfg.bgm ? [cfg.volume, tgt, cfg.bgmType].join('|') : '';
@@ -1791,22 +1795,28 @@ const Player = (function(){
   /* 하드코어 모드: 화면 속 시간이 갑자기 뒤로 갔다가 빠르게 따라오고, 숫자가 화면을 돌아다녀요 (판정은 실제 시간) */
   let hc=null;
   function hcReset(){ hc=null; clock.style.transform=''; $('playerScreen').classList.remove('hcRun'); }
+  function hcGap(){ const f=last.hcFreq||3; return (3600-f*560)*(0.5+Math.random()); }
   function hcShown(el){
-    const now=performance.now();
-    if(!hc) hc={next: now+900+Math.random()*1200, g:null, ph:Math.random()*6.28};
-    if(!hc.g && now>=hc.next){ hc.g={s:now, amt:Math.min(400+Math.random()*1300, Math.max(250, el*0.6)), back:250+Math.random()*450, up:350+Math.random()*450}; }
+    const now=performance.now(), J=last.hcJump, M=last.hcMove;
+    if(!hc) hc={next: now+hcGap(), g:null, ph:Math.random()*6.28};
+    if(!hc.g && J>0 && now>=hc.next){ hc.g={s:now, amt:Math.min(J*(130+Math.random()*320), Math.max(250, el*0.6)), back:200+Math.random()*400, up:300+Math.random()*450}; }
+    if(J===0) hc.g=null;
     let off=0;
     if(hc.g){
       const g=hc.g, t=now-g.s;
       if(t<g.back) off = t + g.amt*(t/g.back);
       else if(t<g.back+g.up) off = (g.back+g.amt)*(1-(t-g.back)/g.up);
-      else { hc.g=null; hc.next=now+900+Math.random()*2200; }
+      else { hc.g=null; hc.next=now+hcGap(); }
     }
-    const k=now/1000+hc.ph, ps=$('playerScreen'); if(!ps.classList.contains('hcRun')) ps.classList.add('hcRun');
-    const W=(ps.clientWidth||innerWidth), H=(ps.clientHeight||innerHeight), cw=clock.offsetWidth||0, chh=clock.offsetHeight||0;
-    const ax=Math.max(0,(W-cw)/2-16), ay=Math.max(0,(H-chh)/2-16);
-    const x=Math.sin(k*0.9)*ax*0.9+Math.sin(k*2.3)*ax*0.1, y=Math.sin(k*1.3+1)*ay*0.85, r=Math.sin(k*1.7)*7;
-    clock.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+r.toFixed(1)+'deg)';
+    const ps=$('playerScreen');
+    if(M>0){
+      if(!ps.classList.contains('hcRun')) ps.classList.add('hcRun');
+      const k=(now/1000)*(0.45+M*0.15)+hc.ph, a=M/5;
+      const W=(ps.clientWidth||innerWidth), H=(ps.clientHeight||innerHeight), cw=clock.offsetWidth||0, chh=clock.offsetHeight||0;
+      const ax=Math.max(0,(W-cw)/2-16)*a, ay=Math.max(0,(H-chh)/2-16)*a;
+      const x=Math.sin(k*0.9)*ax*0.9+Math.sin(k*2.3)*ax*0.1, y=Math.sin(k*1.3+1)*ay*0.85, r=Math.sin(k*1.7)*M*2.5;
+      clock.style.transform='translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) rotate('+r.toFixed(1)+'deg)';
+    } else if(clock.style.transform){ clock.style.transform=''; ps.classList.remove('hcRun'); }
     return Math.max(0, el-off);
   }
   function frame(){
@@ -1825,7 +1835,7 @@ const Player = (function(){
     if(state!=='ready') return;
     closeQr();
     Audio.unlock();
-    last = {practice: cfg.practice, autoStop: cfg.autoStop, no: cfg.practice ? 0 : nextNo(), target: curTarget, tolerance: cfg.tolerance, decimals: cfg.decimals, offset: cfg.offset, snap: SNAP_MS[effDiff()]||0, hide3: cfg.hide3, hideSec: Math.min(cfg.hideSec, hideMax(curTarget)), reverse: cfg.reverse, hard: cfg.hardcore};
+    last = {practice: cfg.practice, autoStop: cfg.autoStop, no: cfg.practice ? 0 : nextNo(), target: curTarget, tolerance: cfg.tolerance, decimals: cfg.decimals, offset: cfg.offset, snap: SNAP_MS[effDiff()]||0, hide3: cfg.hide3, hideSec: Math.min(cfg.hideSec, hideMax(curTarget)), reverse: cfg.reverse, hard: cfg.hardcore, hcMove: cfg.hcMove, hcJump: cfg.hcJump, hcFreq: cfg.hcFreq};
     hcReset();
     if(!last.practice) localNo = last.no;
     const pR = $('podium').getBoundingClientRect();
@@ -2186,6 +2196,7 @@ const Player = (function(){
     if(a.countdown!==b.countdown) add(b.countdown ? '3-2-1 카운트다운이 켜졌어요' : '3-2-1 카운트다운이 꺼졌어요');
     if(a.reverse!==b.reverse) add(b.reverse ? '개그 모드가 켜졌어요. 0초에 맞춰 멈추세요' : '개그 모드가 꺼졌어요', true);
     if(a.hardcore!==b.hardcore) add(b.hardcore ? '하드코어 모드가 켜졌어요. 시간이 거꾸로 가고 화면을 돌아다녀요!' : '하드코어 모드가 꺼졌어요', true);
+    if(b.hardcore && a.hardcore===b.hardcore && (a.hcMove!==b.hcMove||a.hcJump!==b.hcJump||a.hcFreq!==b.hcFreq)) add('하드코어 세부 설정이 바뀌었어요');
     if(a.bgm!==b.bgm) add(b.bgm ? 'BGM이 켜졌어요' : 'BGM이 꺼졌어요');
     if(a.bgmType!==b.bgmType) add('BGM이 '+BGM_TYPES[b.bgmType]+'(으)로 바뀌었어요');
     if(a.volume!==b.volume) add('소리 크기가 '+Math.round(b.volume*100)+'%로 바뀌었어요');
@@ -2706,7 +2717,7 @@ const Admin = (function(){
     setV('sTarget',c.target); setV('sTol',c.tolerance); setV('sDec',String(c.decimals));
     $('sVol').value=Math.round(c.volume*100); $('volLbl').textContent=Math.round(c.volume*100)+'%';
     $('sDiff').value=c.difficulty; $('sBgmType').value=c.bgmType;
-    $('sBgm').checked=c.bgm; $('sHide3').checked=c.hide3; hideSecForm=c.hideSec; $('sReverse').checked=c.reverse; $('sHard').checked=c.hardcore;
+    $('sBgm').checked=c.bgm; $('sHide3').checked=c.hide3; hideSecForm=c.hideSec; $('sReverse').checked=c.reverse; $('sHard').checked=c.hardcore; $('sHcMove').value=c.hcMove; $('sHcJump').value=c.hcJump; $('sHcFreq').value=c.hcFreq;
     $('sCount').checked=c.countdown; $('sRand').checked=c.randTarget; setV('sRandMin',c.randMin); setV('sRandMax',c.randMax); $('sStreak').checked=c.streak;
     if(!src){ formDirty=false; }
     renderDiff(); renderBgm(); showThemeNow(); renderChips(); renderPresets(); updateRangeHint();
@@ -2717,13 +2728,16 @@ const Admin = (function(){
   }
   function readForm(){
     return {target:Number($('sTarget').value), tolerance:Number($('sTol').value), decimals:Number($('sDec').value), volume:Number($('sVol').value)/100, offset:0, difficulty:$('sDiff').value,
-      hide3:$('sHide3').checked, hideSec:hideSecForm, reverse:$('sReverse').checked, hardcore:$('sHard').checked, showNumbers:true, bgm:$('sBgm').checked, bgmType:$('sBgmType').value,
+      hide3:$('sHide3').checked, hideSec:hideSecForm, reverse:$('sReverse').checked, hardcore:$('sHard').checked, hcMove:Number($('sHcMove').value), hcJump:Number($('sHcJump').value), hcFreq:Number($('sHcFreq').value), showNumbers:true, bgm:$('sBgm').checked, bgmType:$('sBgmType').value,
       countdown:$('sCount').checked, randTarget:$('sRand').checked, randMin:Number($('sRandMin').value), randMax:Number($('sRandMax').value), streak:$('sStreak').checked,
       newPin:($('sPin').value.replace(/\D/g,'')||null)};
   }
   function formCfg(){ return sanitizeCfg(Object.assign({}, cfg, readForm())); }
-  const CH_LBL={target:'목표 시간',tolerance:'허용 오차',difficulty:'난이도',decimals:'소수점',bgm:'BGM',bgmType:'BGM 종류',volume:'볼륨',hide3:'숫자 가리기',hideSec:'가리는 시간',reverse:'개그 모드',hardcore:'하드코어 모드',countdown:'카운트다운',randTarget:'랜덤 목표',randMin:'랜덤 최소',randMax:'랜덤 최대',streak:'연속 성공 보너스',
+  const CH_LBL={target:'목표 시간',tolerance:'허용 오차',difficulty:'난이도',decimals:'소수점',bgm:'BGM',bgmType:'BGM 종류',volume:'볼륨',hide3:'숫자 가리기',hideSec:'가리는 시간',reverse:'개그 모드',hardcore:'하드코어 모드',hcMove:'하드코어 움직임',hcJump:'하드코어 시간 흔들림',hcFreq:'하드코어 빈도',countdown:'카운트다운',randTarget:'랜덤 목표',randMin:'랜덤 최소',randMax:'랜덤 최대',streak:'연속 성공 보너스',
     practice:'연습 모드',perf:'성능 모드',autoStop:'자동 정지',rotOn:'목표 순환',rotList:'순환 순서',rotEvery:'순환 간격',rotSince:'목표 순환',schedule:'시간표 예약',padTargets:'패드별 목표',goldenUntil:'골든 타임'};
+  const HC_LV={hcMove:['안 움직임','아주 약하게','약하게','보통','세게','최강'], hcJump:['안 흔들림','아주 약하게','약하게','보통','세게','최강'], hcFreq:['','가끔','조금 드물게','보통','자주','쉴 새 없이']};
+  function hcOpts(k){ return HC_LV[k].map((l,i)=>l?'<option value="'+i+'">'+l+'</option>':'').join(''); }
+  ['hcMove','hcJump','hcFreq'].forEach(k=>{ $('sHc'+k.slice(2)).innerHTML=hcOpts(k); });
   function chVal(k,v){
     if(k==='autoStop') return v ? '+'+v+'초' : '끔';
     if(k==='rotList') return v.join('→')+'초';
@@ -2732,10 +2746,12 @@ const Admin = (function(){
     if(k==='schedule') return v.length ? v.map(x=>x.at+' '+x.target+'초').join(', ') : '없음';
     if(k==='padTargets'){ const ks=Object.keys(v); return ks.length ? ks.map(id=>{ const d=devices[id]; return (d?d.seq+'번':'?')+' '+v[id]+'초'; }).join(', ') : '없음'; }
     if(k==='goldenUntil') return v>Date.now() ? '켜짐 ('+minsLeft(v)+'분, 쉬움)' : '꺼짐';
+    if(k==='hcMove'||k==='hcJump'||k==='hcFreq') return HC_LV[k][v];
     if(typeof v==='boolean') return v?'켜짐':'꺼짐'; if(k==='difficulty') return DIFF_LBL[v]; if(k==='bgmType') return BGM_TYPES[v]; if(k==='volume') return Math.round(v*100)+'%'; if(k==='decimals') return v+'자리'; if(k==='tolerance') return '±'+v+'초'; if(k==='target'||k==='hideSec'||k==='randMin'||k==='randMax') return v+'초'; return String(v); }
   function updateRangeHint(){
     const f=formCfg(), d=f.decimals, snap=SNAP_MS[f.difficulty]/1000;
     renderHide(f);
+    document.querySelectorAll('.hcRow').forEach(r=>r.classList.toggle('hidden', !f.hardcore));
     $('rangeHint').textContent= f.randTarget ? '랜덤 목표 '+f.randMin+'~'+f.randMax+'초, 성공은 목표 ±'+fmtSec(f.tolerance,d)+'초 안이에요.' : '성공 범위: '+fmtSec(f.target-f.tolerance,d)+'초 ~ '+fmtSec(f.target+f.tolerance,d)+'초';
     $('diffHint').textContent = snap>0
       ? DIFF_LBL[f.difficulty]+': '+fmtSec(f.target-snap,d)+'초 ~ '+fmtSec(f.target+snap,d)+'초 사이에서 멈추면 패드 화면에는 '+fmtSec(f.target,d)+'초로 보이고 성공으로 쳐요. 관리자 기록에는 실제 시간도 남아요.'
@@ -2794,7 +2810,7 @@ const Admin = (function(){
       b.onclick=()=>{ $('sBgmType').value=k; formDirty=true; renderBgm(); updateRangeHint(); }; box.append(b); });
   }
   ['sTarget','sTol','sDec','sVol','sBgm','sHide3','sReverse','sHard','sCount','sRand','sRandMin','sRandMax','sStreak'].forEach(id=>$(id).addEventListener('input',()=>{ formDirty=true; if(id==='sVol') $('volLbl').textContent=$('sVol').value+'%'; if(id==='sTarget') renderChips(); updateRangeHint(); }));
-  ['sBgm','sHide3','sReverse','sHard','sCount','sRand','sStreak','sDec'].forEach(id=>$(id).addEventListener('change',()=>{ formDirty=true; updateRangeHint(); }));
+  ['sBgm','sHide3','sReverse','sHard','sHcMove','sHcJump','sHcFreq','sCount','sRand','sStreak','sDec'].forEach(id=>$(id).addEventListener('change',()=>{ formDirty=true; updateRangeHint(); }));
   /* 바꾸면 바로 적용: 마지막으로 만진 뒤 0.5초가 지나면 저장해요 (숫자 칸은 다 적을 때까지 1초 기다려요) */
   let autoT=0;
   function autoState(txt, busy){ const a=$('autoState'); a.classList.toggle('busy', !!busy); a.querySelector('span').textContent=txt; }
@@ -2939,6 +2955,7 @@ const Admin = (function(){
         ['시작 전 3-2-1 카운트다운','켜면 시작 버튼을 누른 뒤 3, 2, 1을 세고 나서 타이머가 시작돼요. 준비할 시간이 생겨요.'],
         ['개그 모드','목표 시간부터 거꾸로 내려가요. 0초에 맞춰 멈추면 성공이에요.'],
         ['하드코어 모드','도전 중에 화면 속 시간이 갑자기 뒤로 갔다가 빠르게 다시 따라오고, 숫자가 화면 여기저기를 돌아다녀요. 화면만 장난치는 거라 판정은 실제로 흐른 시간으로 해요. 개그 모드, 숫자 가리기와 같이 켤 수도 있어요.'],
+        ['하드코어 세부 설정','하드코어 모드를 켜면 아래에 세 가지가 나와요. 움직임 강도는 숫자가 얼마나 멀리·많이 기울며 돌아다닐지(안 움직임~최강), 시간 흔들림은 한 번에 얼마나 크게 뒤로 감길지(안 흔들림~최강), 흔들림 빈도는 얼마나 자주 감길지(가끔~쉴 새 없이)예요. 기본은 모두 보통이에요.'],
         ['소수점','화면에 소수점 둘째 자리(0.01초)까지 보여줄지, 셋째 자리(0.001초)까지 보여줄지 골라요.'],
         ['긴장감 BGM','타이머가 도는 동안 긴장감 있는 소리를 틀어요. 끄면 조용해요.'],
         ['BGM 종류','심장 박동, 아케이드, 잔잔한 긴장 중에 골라요. "BGM 미리 듣기"로 들어볼 수 있어요.'],
