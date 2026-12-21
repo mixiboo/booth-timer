@@ -1535,11 +1535,11 @@ const Audio = (function(){
     g.gain.setValueAtTime(0.0001,t); g.gain.exponentialRampToValueAtTime(vol,t+0.01); g.gain.exponentialRampToValueAtTime(0.0001,t+0.12);
     o.connect(g); g.connect(master); o.start(t); o.stop(t+0.14);
   }
-  function start(volume, tSec, type){
+  function start(volume, tSec, type, elapsed){
     if(!ensure()) return;
     stop();
     targetSec=tSec; kind=type||'heart'; step=0; master.gain.setValueAtTime(volume, ctx.currentTime);
-    startAt=ctx.currentTime+0.05; nextBeat=startAt; running=true;
+    nextBeat=ctx.currentTime+0.05; startAt=nextBeat-(elapsed||0); running=true;
     [55, 55.7, 82.4].forEach((fq,i)=>{
       const o=ctx.createOscillator(), f=ctx.createBiquadFilter(), g=ctx.createGain();
       o.type='sawtooth'; o.frequency.value=fq; f.type='lowpass'; f.frequency.value=300; f.Q.value=4;
@@ -1742,14 +1742,31 @@ const Player = (function(){
   }
   function applyCfg(){
     const locked=padLocked(cfg, DEVICE_ID);
-    if(locked && state!=='run' && state!=='count'){ if(state!=='lock'){ stopAutoBack(); $('nameModal').classList.add('hidden'); Photo.close(); enterLock(); } return; }
+    if(locked){ if(state==='run'||state==='count'){ cancel(); return; } if(state!=='lock'){ stopAutoBack(); $('nameModal').classList.add('hidden'); Photo.close(); enterLock(); } return; }
     if(!locked && state==='lock'){ toReady(); return; }
+    if((state==='run'||state==='count') && last){ liveApply(); showGold(); return; }
     if(state==='ready'){
       const src=targetSource(cfg, DEVICE_ID);
       if(src.target!=null || !curRand || curTarget<cfg.randMin || curTarget>cfg.randMax) pickTarget();
       renderReady(); writeStatus(readyStatus());
     }
     showGold();
+  }
+  /* 도전 중인 패드에도 바뀐 설정을 바로 적용해요 (목표, 판정, 화면 연출, 소리, 연습 모드) */
+  let liveBgm='';
+  function liveApply(){
+    const src=targetSource(cfg, DEVICE_ID);
+    let tgt=last.target;
+    if(src.target!=null) tgt=src.target;
+    else if(tgt<cfg.randMin || tgt>cfg.randMax){ tgt=cfg.randMin + Math.floor(Math.random()*(cfg.randMax-cfg.randMin+1)); }
+    curRand = src.target==null; curTarget=tgt;
+    if(!!cfg.practice!==!!last.practice){ last.no = cfg.practice ? 0 : nextNo(); if(!cfg.practice) localNo=last.no; }
+    Object.assign(last, {practice: cfg.practice, autoStop: cfg.autoStop, target: tgt, tolerance: cfg.tolerance, decimals: cfg.decimals, offset: cfg.offset, snap: SNAP_MS[effDiff()]||0, hide3: cfg.hide3, hideSec: Math.min(cfg.hideSec, hideMax(tgt)), reverse: cfg.reverse});
+    if(state==='run'){
+      const key = cfg.bgm ? [cfg.volume, tgt, cfg.bgmType].join('|') : '';
+      if(key!==liveBgm){ liveBgm=key; if(cfg.bgm) Audio.start(cfg.volume, tgt, cfg.bgmType, (performance.now()-t0)/1000); else Audio.stop(); }
+      writeStatus({state:'run', no:last.no, target:last.target, startedAt:Date.now()-Math.round(performance.now()-t0), decimals:last.decimals, hide3:last.hide3, hideSec:last.hideSec, reverse:last.reverse});
+    } else writeStatus({state:'count', no:last.no, target:last.target, at:Date.now()});
   }
   function enterLock(){
     state='lock'; setView('lock'); unlockReqAt=0; if(reqTimer){ clearTimeout(reqTimer); reqTimer=0; }
@@ -1801,6 +1818,7 @@ const Player = (function(){
     $('runHint').textContent='화면 아무 곳이나 누르거나, 정지 버튼이나 스페이스 바를 누르면 멈춰요';
     if(cfg.countdown) Audio.beep(cfg.volume,true);
     t0 = performance.now();
+    liveBgm = cfg.bgm ? [cfg.volume, last.target, cfg.bgmType].join('|') : '';
     if(cfg.bgm) Audio.start(cfg.volume, last.target, cfg.bgmType);
     frame();
     writeStatus({state:'run', no:last.no, target:last.target, startedAt:Date.now(), decimals:last.decimals, hide3:last.hide3, hideSec:last.hideSec, reverse:last.reverse});
@@ -2838,7 +2856,7 @@ const Admin = (function(){
   const HELP={
     dash:{t:'컨트롤 센터 사용법', intro:'부스를 운영하는 동안 가장 많이 보는 화면이에요. 지금 켜져 있는 모든 패드의 화면이 실시간으로 보이고, 버튼 하나로 모든 패드를 한꺼번에 움직일 수 있어요. 이 화면을 열어 두면 패드 가장자리가 살짝 파랗게 빛나서 체험하는 사람도 관리자가 보고 있다는 걸 알 수 있어요.',
       items:[
-        ['모든 패드 잠금','모든 패드에 "관리자가 잠금 처리했어요" 화면을 띄워 도전을 막아요. 쉬는 시간, 줄 정리, 설정을 크게 바꿀 때 써요. 도전 중인 사람은 끝날 때까지 기다렸다가 잠겨요.'],
+        ['모든 패드 잠금','모든 패드에 "관리자가 잠금 처리했어요" 화면을 띄워 도전을 막아요. 쉬는 시간, 줄 정리, 설정을 크게 바꿀 때 써요. 도전 중인 패드도 바로 잠기고, 하던 도전은 기록 없이 취소돼요.'],
         ['모두 잠금 해제','잠긴 패드를 모두 다시 열어요. 패드는 바로 처음 화면으로 돌아가요.'],
         ['공지 보내기','패드 화면 위쪽에 짧은 글(40자까지)을 8초 동안 띄워요. 받을 패드를 하나만 고를 수도 있어요. 예: "5분 뒤 순위 발표해요!"'],
         ['모든 패드 처음 화면','결과 화면에 멈춰 있는 패드를 한 번에 처음 화면으로 돌려보내요. 기록은 지워지지 않아요.'],
@@ -2917,7 +2935,7 @@ const Admin = (function(){
   const GUIDE_EXTRA=[
     ['처음 시작하기',['패드(갤럭시 탭)에서 사이트를 열고 "체험 화면"을 누르면 그 패드가 체험용이 돼요. 화면 아래 "전체 화면으로 보기"를 누르면 더 크게 보여요.','관리자 기기(노트북이나 다른 탭)에서 "관리자 화면"을 누르고 학번과 이름으로 인증해요. 1학년 4반 학생만 가능해요.','체험 패드에서 관리자 화면으로 가려면 빈 곳을 빠르게 5번 눌러요.','패드가 켜지면 컨트롤 센터의 "패드 실시간 화면"에 "1번 패드", "2번 패드"처럼 번호가 붙어 나타나요.']],
     ['부스 운영 순서 (추천)',['1) 부스 열기 전: 타이머 도구에서 연습 모드를 켜고 시범을 보여요.','2) 운영 시작: 연습 모드를 끄고, 목표·판정에서 목표와 난이도를 정해요.','3) 운영 중: 컨트롤 센터를 열어 두고 잠금 해제 요청과 패드 상태를 봐요. 손님이 뜸하면 골든 타임, 사람이 많으면 순위 발표로 분위기를 띄워요.','4) 쉬는 시간: "모든 패드 잠금"을 눌러요.','5) 끝나고: 기록 메뉴에서 CSV를 받고, QR·테마·보안에서 "사진 모두 지우기"를 꼭 눌러요.']],
-    ['자주 생기는 문제',['패드가 목록에 안 보여요 → 패드에서 체험 화면이 열려 있는지, 인터넷이 되는지 확인해요. 10초 안에 다시 나타나요.','"서버에 연결되지 않아요"가 떠요 → 와이파이를 확인하고 새로고침해요.','소리가 안 나요 → 패드 볼륨, 무음 모드, 화면·소리의 BGM 스위치를 확인해요. 패드를 한 번 터치해야 소리가 나는 기기도 있어요.','설정을 바꿨는데 패드가 그대로예요 → 도전 중인 패드는 도전이 끝난 뒤 바뀌어요. 그래도 안 바뀌면 패드를 새로고침해요.','패드가 잠겨서 안 열려요 → 컨트롤 센터에서 "모두 잠금 해제"를 누르거나 그 패드 칸의 "잠금 풀기"를 눌러요.','실수로 잘못된 기록이 남았어요 → 기록 메뉴에서 그 줄의 삭제를 두 번 눌러요.']]
+    ['자주 생기는 문제',['패드가 목록에 안 보여요 → 패드에서 체험 화면이 열려 있는지, 인터넷이 되는지 확인해요. 10초 안에 다시 나타나요.','"서버에 연결되지 않아요"가 떠요 → 와이파이를 확인하고 새로고침해요.','소리가 안 나요 → 패드 볼륨, 무음 모드, 화면·소리의 BGM 스위치를 확인해요. 패드를 한 번 터치해야 소리가 나는 기기도 있어요.','설정을 바꿨는데 패드가 그대로예요 → 설정은 도전 중인 패드에도 바로 적용돼요(잠그면 하던 도전은 취소돼요). 그래도 안 바뀌면 패드를 새로고침해요.','패드가 잠겨서 안 열려요 → 컨트롤 센터에서 "모두 잠금 해제"를 누르거나 그 패드 칸의 "잠금 풀기"를 눌러요.','실수로 잘못된 기록이 남았어요 → 기록 메뉴에서 그 줄의 삭제를 두 번 눌러요.']]
   ];
   function helpBody(h){
     const box=el('div','helpBody'); box.append(el('p','helpIntro',h.intro));
