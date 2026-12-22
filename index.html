@@ -331,6 +331,25 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
 /* ---------- 관리자 새 화면 (A 컨트롤 센터 · B 타이머 스튜디오 · C 라이브 보드) ---------- */
 #adminNav .brand small{display:block;font-size:12px;font-weight:500;color:#9fbcbe;margin-top:2px}
 #adminNav button{position:relative}
+.liveTag{display:inline-flex;align-items:center;gap:5px;margin-left:8px;background:#e8211a;color:#fff;font-size:10px;font-weight:900;letter-spacing:.08em;padding:2px 7px;border-radius:6px;vertical-align:middle}
+.liveTag i{width:6px;height:6px;border-radius:50%;background:#fff;animation:lvBlink 1.2s ease-in-out infinite}
+.liveTag.big{font-size:13px;padding:4px 10px;margin-left:12px}.liveTag.big i{width:8px;height:8px}
+@keyframes lvBlink{50%{opacity:.25}}
+#liveGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:18px}
+.lvTile{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.lvTile.run{border-color:#f3b1ad;box-shadow:0 0 0 3px rgba(232,33,26,.12)}
+.lvTile .ptScreen{cursor:pointer}.lvTile .ptScreen .big{font-size:46px}.lvTile .ptScreen .sm{font-size:14px}.lvTile .ptScreen .msg{font-size:19px}
+.lvTile .lvBtn{height:48px;font-size:16px}
+#liveView{position:fixed;inset:0;z-index:80;background:#0f1416;display:flex;flex-direction:column}
+#liveView .lvBar{display:flex;align-items:center;gap:10px;padding:14px 20px;color:#fff}
+#liveView .lvName{font-size:22px;font-weight:900}#liveView .lvState{margin-left:10px;font-size:16px;font-weight:700;opacity:.85}
+#liveView .spacer{flex:1}#liveView .lvBar .btn{height:44px}
+#liveView .lvStage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 20px}
+#lvScreen{width:min(100%, calc((100vh - 140px)*1.6));aspect-ratio:16/10;display:flex}
+#lvScreen .ptScreen{flex:1;border-radius:22px;gap:1.2vh;padding:3vh}
+#lvScreen .ptScreen .big{font-size:min(11vw,19vh)}#lvScreen .ptScreen .sm{font-size:min(2.4vw,3.6vh)}#lvScreen .ptScreen .msg{font-size:min(5vw,8vh)}
+#lvScreen .ptScreen svg{width:min(9vw,14vh);height:auto}#lvScreen .ptScreen .bar{height:10px;bottom:4vh}
+#liveView .lvFoot{color:rgba(255,255,255,.7);text-align:center;padding:10px 20px 16px;font-size:15px}
 .navBadge{position:absolute;right:10px;top:50%;transform:translateY(-50%);min-width:22px;height:22px;border-radius:11px;background:var(--red);color:#fff;font-size:12px;font-weight:800;display:grid;place-items:center;padding:0 6px}
 .navInfo{background:rgba(255,255,255,.1);border-radius:14px;padding:12px;font-size:13px;line-height:1.6;color:#d8e6e7;margin:0 4px 8px}
 .navInfo b{color:#fff}
@@ -822,6 +841,7 @@ html.perf .confetti{display:none!important}
     <div class="brand">10초 챌린지<small>관리자</small></div>
     <div class="navGrp">운영</div>
     <button data-tab="dash" class="on">컨트롤 센터<span class="navBadge hidden" id="navReq"></span></button>
+    <button data-tab="live">실시간 화면<span class="liveTag"><i></i>LIVE</span></button>
     <button data-tab="stats">라이브 보드</button>
     <div class="navGrp">타이머</div>
     <button data-tab="target">목표·판정</button>
@@ -1031,6 +1051,9 @@ html.perf .confetti{display:none!important}
     </section>
 
     <!-- C. 라이브 보드 -->
+    <section id="tab-live" class="tab hidden">
+      <div id="liveGrid"></div>
+    </section>
     <section id="tab-stats" class="tab hidden">
       <div class="live">
         <div class="hero">
@@ -1113,6 +1136,15 @@ html.perf .confetti{display:none!important}
     <div class="err" id="edErr"></div>
     <div class="row"><button id="edCancel" style="background:var(--gray)">취소</button><button id="edSave" style="background:var(--teal);color:#fff">저장</button></div>
   </div>
+</div>
+<div id="liveView" class="hidden">
+  <div class="lvBar">
+    <span class="lvName" id="lvName"></span><span class="liveTag big"><i></i>LIVE</span><span class="lvState" id="lvState"></span>
+    <span class="spacer"></span>
+    <button class="btn" id="lvPrev" type="button">◀ 이전 패드</button><button class="btn" id="lvNext" type="button">다음 패드 ▶</button><button class="btn primary" id="lvClose" type="button">닫기</button>
+  </div>
+  <div class="lvStage"><div id="lvScreen"></div></div>
+  <div class="lvFoot" id="lvFoot"></div>
 </div>
 <div id="noticeModal" class="modalBack hidden">
   <div class="modal" style="width:min(520px,94vw)">
@@ -1338,6 +1370,7 @@ const SUPABASE_URL = 'https://speibabeuzzysgrpbciy.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_xAC3CqIB5oKaHZKOdeybEQ_4qRDG3wF';
 const listeners = {cfg:[], records:[], status:[], cmd:[], devices:[], watch:[]};
 /* 관리자가 패드 화면을 보고 있는지: 서버에 저장하지 않는 실시간 접속 표시(presence)로 주고받아요 */
+let liveCh=null, liveReady=false;
 let presenceCh=null, presenceReady=false, presenceWant=null, adminWatching=false;
 function setPresence(v){
   const key=JSON.stringify(v);
@@ -1429,6 +1462,16 @@ async function initDb(){
       else if(st==='CHANNEL_ERROR' || st==='TIMED_OUT' || st==='CLOSED'){ setConn('bad'); }
     });
   setInterval(()=>{ flushPending(); }, 15000);
+  /* 패드 상태를 DB를 거치지 않고 바로 보내서(broadcast) 관리자 실시간 화면의 딜레이를 줄여요 */
+  try{
+    liveCh = sb.channel('booth-live', {config:{broadcast:{self:false, ack:false}}});
+    liveCh.on('broadcast',{event:'st'},({payload:p})=>{
+      if(!p || !p.id || !devices[p.id]) return;
+      const old=devices[p.id], sd=p.data||{}, d=Object.assign({}, old, {data:sd});
+      d._seen=Date.now(); d._runT0 = sd.state==='run' ? ((old._runT0 && old.data && old.data.startedAt===sd.startedAt) ? old._runT0 : Date.now()) : 0;
+      devices[p.id]=d; emitDevices();
+    }).subscribe(st=>{ liveReady = st==='SUBSCRIBED'; });
+  }catch(e){}
   try{
     presenceCh = sb.channel('booth-presence', {config:{presence:{key:DEVICE_ID}}});
     presenceCh.on('presence',{event:'sync'},readPresence).on('presence',{event:'join'},readPresence).on('presence',{event:'leave'},readPresence)
@@ -1489,6 +1532,7 @@ async function writeStatus(s){
   if(IS_GUEST && s) s=Object.assign({guest:true}, s);
   statusLast = s;
   if(!sb) return;
+  if(liveCh && liveReady && s) try{ liveCh.send({type:'broadcast', event:'st', payload:{id:DEVICE_ID, data:s}}); }catch(e){}
   statusNext = s; if(statusBusy) return;
   statusBusy=true;
   while(statusNext){ const v=statusNext; statusNext=null;
@@ -2293,8 +2337,8 @@ const Admin = (function(){
   let entered=false, tab='dash', liveRaf=0, filter='all', formDirty=false;
   const STUDIO_TABS=['target','display','tools','system'];
   const isStudio=t=>STUDIO_TABS.includes(t);
-  const titles={dash:'컨트롤 센터',records:'기록',stats:'라이브 보드',help:'사용 설명서',target:'목표·판정',display:'화면·소리',tools:'타이머 도구',system:'QR·테마·보안'};
-  const subs={dash:'모든 패드를 여기서 한 번에 움직여요',records:'모든 도전 기록이에요',stats:'지금 부스 상황을 한눈에 봐요',help:'메뉴와 옵션을 하나씩 자세히 설명해요',
+  const titles={live:'실시간 화면',dash:'컨트롤 센터',records:'기록',stats:'라이브 보드',help:'사용 설명서',target:'목표·판정',display:'화면·소리',tools:'타이머 도구',system:'QR·테마·보안'};
+  const subs={live:'패드 화면을 실시간으로 크게 봐요. 화면 보기를 누르면 그 패드 화면이 꽉 차게 떠요',dash:'모든 패드를 여기서 한 번에 움직여요',records:'모든 도전 기록이에요',stats:'지금 부스 상황을 한눈에 봐요',help:'메뉴와 옵션을 하나씩 자세히 설명해요',
     target:'목표 시간과 성공 판정을 정해요. 바꾸면 바로 모든 패드에 적용돼요',display:'숫자 가리기, 카운트다운, 소리를 정해요',
     tools:'연습 모드, 자동 정지, 목표 순환, 시간표 예약, 패드별 목표',system:'참여 QR, 테마, 비밀번호, 데이터 관리'};
 
@@ -2615,10 +2659,47 @@ const Admin = (function(){
       det.append(el('summary',null,'연결 끊긴 패드 '+offList.length+'대'));
       const g=el('div','offGrid'); offList.forEach(d=>g.append(tile(d,true))); det.append(g); box.append(det);
     }
-    renderReqs();
+    renderReqs(); renderLiveGrid(); renderLiveView();
   }
+  /* ---------- 실시간 화면 탭: 패드별 미리보기 + 크게 보기 ---------- */
+  let lvEls={}, lvOpen=null;
+  const ST_LBL={ready:['대기','#1f8a52'], run:['도전 중','#e8211a'], count:['곧 시작','#e8211a'], result:['결과','#2f6fd6'], lock:['잠김','#8a96a0']};
+  function stLbl(d){ const sd=d.data||{}, locked=padLocked(cfg,d.id); return (locked && sd.state!=='run' && sd.state!=='count') ? ST_LBL.lock : (ST_LBL[sd.state]||['소식 기다리는 중','#8a96a0']); }
+  function padName(d){ return d.seq+'번 '+((d.data||{}).guest?'휴대폰':'패드'); }
+  function renderLiveGrid(){
+    if(tab!=='live') return;
+    const box=$('liveGrid'); box.textContent=''; Object.keys(lvEls).forEach(k=>{ if(k!=='view') delete lvEls[k]; });
+    const list=devList().filter(isOn);
+    if(!list.length){ box.append(el('div','hint','지금 연결된 패드가 없어요. 패드에서 체험 화면을 열면 여기에 떠요.')); return; }
+    list.forEach(d=>{
+      const sd=d.data||{}, t=el('div','lvTile'+(sd.state==='run'?' run':''));
+      const h=el('div','ptHead'); h.append(padName(d)); const [lbl,col]=stLbl(d);
+      const st=el('span','st'); const dot=el('span','dot'); dot.style.background=col; st.style.color=col; st.append(dot, lbl); h.append(st);
+      const {sc, clockEl}=padScreen(d); sc.onclick=()=>openLiveView(d.id);
+      const b=el('button','btn primary lvBtn','화면 보기'); b.type='button'; b.onclick=()=>openLiveView(d.id);
+      t.append(h, sc, b); box.append(t);
+      if(clockEl && sd.state==='run') lvEls[d.id]={el:clockEl, d};
+    });
+  }
+  function openLiveView(id){ lvOpen=id; $('liveView').classList.remove('hidden'); renderLiveView(); }
+  function closeLiveView(){ lvOpen=null; delete lvEls.view; $('liveView').classList.add('hidden'); }
+  function renderLiveView(){
+    if(!lvOpen) return;
+    const d=devices[lvOpen];
+    if(!d){ closeLiveView(); toast('그 패드와 연결이 끊겼어요'); return; }
+    const [lbl,col]=stLbl(d), on=isOn(d), sd=d.data||{};
+    $('lvName').textContent=padName(d); $('lvState').textContent= on ? lbl : '연결 끊김'; $('lvState').style.color= on ? col : '#8a96a0';
+    const {sc, clockEl}=padScreen(d); const box=$('lvScreen'); box.textContent=''; box.append(sc);
+    delete lvEls.view; if(clockEl && sd.state==='run') lvEls.view={el:clockEl, d};
+    $('lvFoot').textContent = !on ? '마지막 소식: '+timeStr(d._seen) : sd.state==='run' ? '지금 도전 중이에요 · 시간은 이 화면에서 바로 흘러가요' : sd.state==='result' ? (sd.success?'성공':'실패')+' · '+timeStr(sd.at||Date.now()) : '';
+    const list=devList().filter(isOn); $('lvPrev').disabled=$('lvNext').disabled = list.length<2;
+  }
+  function stepLiveView(dir){ const list=devList().filter(isOn); if(!list.length) return; let i=list.findIndex(x=>x.id===lvOpen); i=(i+dir+list.length)%list.length; lvOpen=list[i].id; renderLiveView(); }
+  $('lvClose').onclick=closeLiveView; $('lvPrev').onclick=()=>stepLiveView(-1); $('lvNext').onclick=()=>stepLiveView(1);
+  document.addEventListener('keydown', e=>{ if(!lvOpen) return; if(e.key==='Escape') closeLiveView(); else if(e.key==='ArrowLeft') stepLiveView(-1); else if(e.key==='ArrowRight') stepLiveView(1); });
   function liveLoop(){
     Object.values(devEls).forEach(({el:e,d})=>{ e.textContent = runText(d); });
+    Object.values(lvEls).forEach(({el:e,d})=>{ const t=runText(d); if(e.textContent!==t) e.textContent=t; });
     liveRaf=requestAnimationFrame(liveLoop);
   }
   setInterval(()=>{ if(entered){ renderDevices(); renderKpi(); } }, 5000);
@@ -2956,6 +3037,12 @@ const Admin = (function(){
   setInterval(()=>{ if(entered && tab==='tools') renderTools(); }, 5000);
   /* ===== 관리자 도움말: 메뉴마다 맨 위에 접었다 펼 수 있는 사용법 + 시스템 > 사용 설명서 ===== */
   const HELP={
+    live:{t:'실시간 화면 사용법', intro:'켜져 있는 패드마다 지금 화면을 크게 미리 보여줘요. 패드가 상태를 바꾸면 거의 바로(보통 0.1~0.3초 안에) 여기에도 바뀌고, 도전 중인 시간은 이 화면에서 직접 흘러가서 끊기지 않아요. 이 화면을 보고 있으면 패드에도 "관리자가 화면을 보고 있어요"가 떠요.',
+      items:[
+        ['패드 미리보기','패드마다 대기, 도전 중, 결과, 잠김 상태와 그 화면이 보여요. 도전 중인 패드는 빨간 테두리로 표시돼요.'],
+        ['화면 보기','누르면(또는 미리보기 화면을 누르면) 그 패드 화면이 관리자 화면 전체에 크게 떠요. 위쪽 "이전 패드", "다음 패드"로 다른 패드로 넘어가고, "닫기"나 Esc 키로 닫아요. 키보드 ←, → 키도 돼요.'],
+        ['LIVE 표시','메뉴와 크게 보기 화면의 빨간 LIVE 표시는 실시간으로 보고 있다는 뜻이에요.'],
+        ['안 보이는 패드','연결이 끊긴 패드는 여기 나오지 않아요. 컨트롤 센터 아래 "연결 끊긴 패드"에서 확인해요.']]},
     dash:{t:'컨트롤 센터 사용법', intro:'부스를 운영하는 동안 가장 많이 보는 화면이에요. 지금 켜져 있는 모든 패드의 화면이 실시간으로 보이고, 버튼 하나로 모든 패드를 한꺼번에 움직일 수 있어요. 이 화면을 열어 두면 패드 가장자리가 살짝 파랗게 빛나서 체험하는 사람도 관리자가 보고 있다는 걸 알 수 있어요.',
       items:[
         ['모든 패드 잠금','모든 패드에 "관리자가 잠금 처리했어요" 화면을 띄워 도전을 막아요. 쉬는 시간, 줄 정리, 설정을 크게 바꿀 때 써요. 도전 중인 패드도 바로 잠기고, 하던 도전은 기록 없이 취소돼요.'],
@@ -3238,7 +3325,7 @@ const Admin = (function(){
   };
 
   listeners.cfg.push(()=>{ if(!entered) return; if(isStudio(tab)){ if(!formDirty) fillForm(); else { renderPresets(); updateRangeHint(); } if(tab==='tools') renderTools(); } renderAll(); renderDevices(); });
-  function updateWatch(){ const vis=!$('adminScreen').classList.contains('hidden') && document.visibilityState!=='hidden'; setPresence(vis ? {role:'admin', watching: tab==='dash'} : null); }
+  function updateWatch(){ const vis=!$('adminScreen').classList.contains('hidden') && document.visibilityState!=='hidden'; setPresence(vis ? {role:'admin', watching: tab==='dash'||tab==='live'} : null); }
   document.addEventListener('visibilitychange', ()=>{ if(entered) updateWatch(); });
   listeners.records.push(()=>renderAll());
   listeners.devices.push(()=>{ if(entered) renderDevices(); });
