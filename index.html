@@ -344,8 +344,11 @@ td.n{font-family:Manrope,monospace;font-variant-numeric:tabular-nums}
 #liveView .lvBar{display:flex;align-items:center;gap:10px;padding:14px 20px;color:#fff}
 #liveView .lvName{font-size:22px;font-weight:900}#liveView .lvState{margin-left:10px;font-size:16px;font-weight:700;opacity:.85}
 #liveView .spacer{flex:1}#liveView .lvBar .btn{height:44px}
-#liveView .lvStage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 20px}
-#lvScreen{width:min(100%, calc((100vh - 140px)*1.6));aspect-ratio:16/10;display:flex}
+#liveView .lvStage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:0 20px;overflow:hidden}
+#lvScreen{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:100%}
+#lvBox{position:relative;border-radius:18px;overflow:hidden;box-shadow:0 0 0 3px rgba(160,100,255,.55),0 20px 60px rgba(0,0,0,.5);background:#222}
+#lvFrame{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#fff}
+#lvLoad{position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:18px;font-weight:700;background:rgba(15,20,22,.85);z-index:2}
 #lvScreen .ptScreen{flex:1;border-radius:22px;gap:1.2vh;padding:3vh}
 #lvScreen .ptScreen .big{font-size:min(11vw,19vh)}#lvScreen .ptScreen .sm{font-size:min(2.4vw,3.6vh)}#lvScreen .ptScreen .msg{font-size:min(5vw,8vh)}
 #lvScreen .ptScreen svg{width:min(9vw,14vh);height:auto}#lvScreen .ptScreen .bar{height:10px;bottom:4vh}
@@ -600,6 +603,7 @@ input.sw:checked::after{left:23px}
 .mPill.open .wTxt{opacity:1}
 .mPill.practice{background:rgba(176,112,0,.92)}
 .mPill.perf{background:rgba(25,120,70,.92)}
+.mPill.remote{background:rgba(120,60,200,.94)}
 @keyframes pillPop2{from{transform:scale(.2);opacity:0}to{transform:scale(1);opacity:1}}
 #playerScreen.hasPills #goldTag{top:84px}
 #modeBar{display:flex;gap:10px;flex-wrap:wrap}
@@ -621,6 +625,7 @@ input.sw:checked::after{left:23px}
 .mPill.practice{box-shadow:0 0 14px 2px rgba(240,170,40,.55);animation:pillPop2 .45s cubic-bezier(.2,1.5,.4,1) both, pGlowA 2.6s ease-in-out .5s infinite}
 .mPill.perf{box-shadow:0 0 14px 2px rgba(60,200,120,.5);animation:pillPop2 .45s cubic-bezier(.2,1.5,.4,1) both, pGlowG 2.6s ease-in-out .5s infinite}
 .mPill.chg{box-shadow:0 0 16px 3px rgba(95,200,190,.55)}
+.mPill.remote{box-shadow:0 0 16px 3px rgba(160,100,255,.6);animation:pillPop2 .45s cubic-bezier(.2,1.5,.4,1) both, pGlowB 2s ease-in-out .5s infinite}
 .mPill.chg.imp{box-shadow:0 0 18px 4px rgba(90,150,255,.65);animation:pillPop2 .45s cubic-bezier(.2,1.5,.4,1) both, pGlowB 1.8s ease-in-out .5s infinite}
 @keyframes pGlowA{50%{box-shadow:0 0 22px 5px rgba(240,170,40,.75)}}
 @keyframes pGlowG{50%{box-shadow:0 0 22px 5px rgba(60,200,120,.7)}}
@@ -1368,11 +1373,15 @@ function nextNo(){
 /* ================= Supabase 연결 ================= */
 const SUPABASE_URL = 'https://speibabeuzzysgrpbciy.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_xAC3CqIB5oKaHZKOdeybEQ_4qRDG3wF';
-const listeners = {cfg:[], records:[], status:[], cmd:[], devices:[], watch:[]};
+const listeners = {cfg:[], records:[], status:[], cmd:[], devices:[], watch:[], ctl:[]};
+/* 관리자 원격 제어: 패드에 시작·정지 같은 동작을 바로 보내요 */
+function sendCtl(to, act){ if(liveCh && liveReady) try{ liveCh.send({type:'broadcast', event:'ctl', payload:{to, act, at:Date.now()}}); return true; }catch(e){} return false; }
 /* 관리자가 패드 화면을 보고 있는지: 서버에 저장하지 않는 실시간 접속 표시(presence)로 주고받아요 */
 let liveCh=null, liveReady=false;
-let presenceCh=null, presenceReady=false, presenceWant=null, adminWatching=false;
+let presenceCh=null, presenceReady=false, presenceWant=null, adminWatching=false, remoteCtl=false;
+if(new URLSearchParams(location.search).get('mirror')){ adminWatching=true; remoteCtl=true; }
 function setPresence(v){
+  if(MIRROR_ID) return;
   const key=JSON.stringify(v);
   if(JSON.stringify(presenceWant)===key) return;
   presenceWant=v;
@@ -1381,8 +1390,10 @@ function setPresence(v){
 }
 function readPresence(){
   if(!presenceCh) return;
-  let w=false; try{ const st=presenceCh.presenceState(); Object.keys(st).forEach(k=>{ (st[k]||[]).forEach(m=>{ if(m && m.role==='admin' && m.watching) w=true; }); }); }catch(e){}
+  let w=false, rc=false; try{ const st=presenceCh.presenceState(); Object.keys(st).forEach(k=>{ (st[k]||[]).forEach(m=>{ if(m && m.role==='admin' && m.watching) w=true; if(m && m.role==='admin' && m.ctl===DEVICE_ID) rc=true; }); }); }catch(e){}
+  if(MIRROR_ID){ w=true; rc=true; }
   if(w!==adminWatching){ adminWatching=w; listeners.watch.forEach(f=>f(w)); }
+  if(rc!==remoteCtl){ remoteCtl=rc; listeners.watch.forEach(f=>f(adminWatching)); }
 }
 let devices = {};
 /* 프로필 사진: 기록 id -> 사진 (없으면 null) */
@@ -1409,7 +1420,9 @@ function avatar(r, hideNo){
 const RANK_N=15;
 function rankName(r){ return r.name ? r.name : '이름 없음'; }
 function emitDevices(){ listeners.devices.forEach(f=>f()); }
-const DEVICE_ID = (()=>{ let d=LS.get('deviceId',null); if(!d || !/^[a-z0-9]{4,40}$/.test(d)){ d='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); LS.set('deviceId',d); } return d; })();
+/* 관리자 실시간 화면 안에서 패드 화면을 그대로 비춰 보여줄 때(?mirror=패드id) 쓰는 모드예요. 이 모드는 기록·상태를 보내지 않고 소리도 내지 않아요 */
+const MIRROR_ID = (()=>{ try{ const m=new URLSearchParams(location.search).get('mirror'); return m && /^[a-z0-9]{4,40}$/.test(m) ? m : null; }catch(e){ return null; } })();
+const DEVICE_ID = MIRROR_ID || (()=>{ let d=LS.get('deviceId',null); if(!d || !/^[a-z0-9]{4,40}$/.test(d)){ d='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); LS.set('deviceId',d); } return d; })();
 let mySeq = LS.get('deviceSeq', null);
 let records = [];
 let connState = 'wait';
@@ -1470,6 +1483,9 @@ async function initDb(){
       const old=devices[p.id], sd=p.data||{}, d=Object.assign({}, old, {data:sd});
       d._seen=Date.now(); d._runT0 = sd.state==='run' ? ((old._runT0 && old.data && old.data.startedAt===sd.startedAt) ? old._runT0 : Date.now()) : 0;
       devices[p.id]=d; emitDevices();
+    }).on('broadcast',{event:'ctl'},({payload:p})=>{
+      if(!p || MIRROR_ID || p.to!==DEVICE_ID || !p.act) return;
+      listeners.ctl.forEach(f=>f(p.act));
     }).subscribe(st=>{ liveReady = st==='SUBSCRIBED'; });
   }catch(e){}
   try{
@@ -1520,6 +1536,7 @@ async function saveName(id, name){
   return false;
 }
 async function saveRecord(data, id){
+  if(MIRROR_ID) return null;
   id = id || newRecId();
   if(sb){
     try{ const {data:no, error} = await sb.rpc('booth_add_record', {p_id:id, p_rec:data}); if(!error) return no; }catch(e){}
@@ -1530,7 +1547,9 @@ async function saveRecord(data, id){
 let statusBusy=false, statusNext=null, statusLast=null;
 async function writeStatus(s){
   if(IS_GUEST && s) s=Object.assign({guest:true}, s);
+  if(MIRROR_ID) return;
   statusLast = s;
+  if(s && s.state) s=Object.assign({vw:innerWidth, vh:innerHeight}, s);
   if(!sb) return;
   if(liveCh && liveReady && s) try{ liveCh.send({type:'broadcast', event:'st', payload:{id:DEVICE_ID, data:s}}); }catch(e){}
   statusNext = s; if(statusBusy) return;
@@ -1542,7 +1561,7 @@ async function writeStatus(s){
 }
 /* 체험 기기는 10초마다 살아 있다고 알려요 */
 let heartbeat=0;
-function startHeartbeat(){ if(heartbeat) return; heartbeat=setInterval(()=>{ if(statusLast && document.visibilityState!=='hidden') writeStatus(statusLast); }, 10000); }
+function startHeartbeat(){ if(heartbeat || MIRROR_ID) return; heartbeat=setInterval(()=>{ if(statusLast && document.visibilityState!=='hidden') writeStatus(statusLast); }, 10000); }
 function stopHeartbeat(){ if(heartbeat){ clearInterval(heartbeat); heartbeat=0; } }
 async function checkPin(pin){
   if(!sb) return {ok:false, msg:'서버에 연결되지 않아 확인할 수 없어요.'};
@@ -1559,6 +1578,7 @@ async function adminRpc(fn, args){
 const Audio = (function(){
   let ctx=null, master=null, drone=[], timer=null, startAt=0, nextBeat=0, targetSec=10, running=false, kind='heart', step=0;
   function ensure(){
+    if(MIRROR_ID) return null;
     if(!ctx){ const AC = window.AudioContext||window.webkitAudioContext; if(!AC) return null; ctx=new AC(); master=ctx.createGain(); master.connect(ctx.destination); }
     if(ctx.state==='suspended') ctx.resume();
     return ctx;
@@ -1781,7 +1801,7 @@ const Player = (function(){
   }
   setInterval(()=>{ if(entered) showGold(); }, 5000);
   /* 시간표 예약·목표 순환은 준비 화면에 있을 때 15초마다 다시 확인해요 */
-  setInterval(()=>{ if(!entered || state!=='ready') return; const src=targetSource(cfg, DEVICE_ID); if(src.target!=null && src.target!==curTarget){ pickTarget(); renderReady(); writeStatus(readyStatus()); } }, 15000);
+  setInterval(()=>{ if(!entered || state!=='ready' || MIRROR_ID) return; const src=targetSource(cfg, DEVICE_ID); if(src.target!=null && src.target!==curTarget){ pickTarget(); renderReady(); writeStatus(readyStatus()); } }, 15000);
   const clock=$('clock');
 
   function setView(v){
@@ -1809,6 +1829,7 @@ const Player = (function(){
     showGold();
   }
   function applyCfg(){
+    if(MIRROR_ID){ mKey=''; mirrorApply(); showGold(); return; }
     const locked=padLocked(cfg, DEVICE_ID);
     if(locked){ if(state==='run'||state==='count'){ cancel(); return; } if(state!=='lock'){ stopAutoBack(); $('nameModal').classList.add('hidden'); Photo.close(); enterLock(); } return; }
     if(!locked && state==='lock'){ toReady(); return; }
@@ -2112,10 +2133,11 @@ const Player = (function(){
   }
   $('rankShow').addEventListener('pointerdown', e=>{ e.stopPropagation(); $('rankShow').classList.add('hidden'); });
   async function requestWake(){
+    if(MIRROR_ID) return;
     try{ const pp=document.permissionsPolicy||document.featurePolicy; if(pp && pp.allowsFeature && !pp.allowsFeature('screen-wake-lock')) return; if('wakeLock' in navigator && !wakeLock){ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release',()=>{wakeLock=null;}); } }catch(e){}
   }
   function onCmd(c){
-    if(!c || !c.id) return;
+    if(!c || !c.id || MIRROR_ID) return;
     if(!cmdPrimed){ cmdPrimed=true; lastCmdId=c.id; if(Date.now()-(c.at||0) > 15000) return; }
     else if(c.id===lastCmdId) return;
     lastCmdId=c.id;
@@ -2257,7 +2279,7 @@ const Player = (function(){
   function renderModePills(){
     document.documentElement.classList.toggle('perf', !!cfg.perf);
     const box=$('modePills');
-    const want=[['practice', cfg.practice, '!', '연습 모드가 켜져 있습니다 · 기록이 저장되지 않아요'], ['perf', cfg.perf, '⚡', '성능 모드가 켜져 있습니다']];
+    const want=[['remote', remoteCtl || remoteFlash, '↔', '원격 제어 중이에요 · 관리자가 이 패드를 조작하고 있어요'], ['practice', cfg.practice, '!', '연습 모드가 켜져 있습니다 · 기록이 저장되지 않아요'], ['perf', cfg.perf, '⚡', '성능 모드가 켜져 있습니다']];
     want.forEach(([k,on,ic,txt])=>{
       let p=box.querySelector('.mPill.'+k);
       if(on && !p){ p=document.createElement('div'); p.className='mPill '+k; const d=document.createElement('span'); d.className='wDot'; d.textContent=ic; const t=document.createElement('span'); t.className='wTxt'; t.textContent=txt; p.append(d,t); box.append(p); setTimeout(()=>p.classList.add('open'), cfg.perf?0:450); }
@@ -2266,6 +2288,62 @@ const Player = (function(){
     $('playerScreen').classList.toggle('hasPills', box.childElementCount>0);
   }
   listeners.cfg.push(()=>{ if(entered) renderModePills(); });
+  listeners.watch.push(()=>{ if(entered) renderModePills(); });
+  /* 관리자가 원격으로 누른 동작을 이 패드에서 그대로 실행해요 */
+  let remoteFlash=false, remoteT=0;
+  listeners.ctl.push(act=>{
+    if(!entered) return;
+    remoteFlash=true; renderModePills(); clearTimeout(remoteT); remoteT=setTimeout(()=>{ remoteFlash=false; renderModePills(); }, 8000);
+    if(act==='start' && state==='ready') start();
+    else if(act==='stop' && state==='run') stop();
+    else if(act==='cancel' && (state==='run'||state==='count')) cancel();
+    else if(act==='again' && state==='result') toReady();
+  });
+  /* ---------- 비춰 보기(mirror): 패드 상태를 받아 이 화면을 똑같이 맞춰요 ---------- */
+  let mKey='';
+  function mirrorApply(){
+    if(!MIRROR_ID || !entered) return;
+    const d=devices[MIRROR_ID]; if(!d) return; const sd=d.data||{};
+    const key=[sd.state, sd.startedAt||'', sd.at||'', sd.target, sd.name||'', sd.unlockReq||'', sd.msg||'', cfg.hardcore, cfg.theme].join('|');
+    if(key===mKey) return; mKey=key;
+    cancelAnimationFrame(raf); stopAutoBack();
+    if(sd.state==='lock'){ hcReset(); state='lock'; setView('lock'); $('lockSub').textContent = sd.unlockReq ? '관리자에게 잠금 해제를 요청했어요. 확인하면 바로 풀려요' : '잠시만 기다려 주세요. 곧 다시 도전할 수 있어요'; return; }
+    if(sd.state==='count'){ hcReset(); state='count'; setView('run'); clock.classList.remove('veiled','pop'); clock.classList.add('cd'); clock.textContent='3·2·1'; $('stopBtn').style.display='none'; $('runHint').textContent='곧 시작해요! 준비하세요'; return; }
+    if(sd.state==='run'){
+      hcReset(); clock.classList.remove('cd','masked','pop','veiled');
+      last={practice:cfg.practice, autoStop:0, no:0, target:sd.target||curTarget, tolerance:cfg.tolerance, decimals:sd.decimals||cfg.decimals, offset:0, snap:0, hide3:!!sd.hide3, hideSec:sd.hideSec||3, reverse:!!sd.reverse, hard:cfg.hardcore, hcMove:cfg.hcMove, hcJump:cfg.hcJump, hcFreq:cfg.hcFreq, hcFake:false};
+      state='run'; setView('run'); $('stopBtn').style.display=''; $('runHint').textContent='화면 아무 곳이나 누르거나, 정지 버튼이나 스페이스 바를 누르면 멈춰요';
+      t0=performance.now()-(Date.now()-(d._runT0||Date.now())); frame(); return;
+    }
+    if(sd.state==='result'){
+      hcReset(); state='result'; setView('result');
+      const dec=sd.decimals||cfg.decimals, t=sd.elapsedMs||0, T=Math.round((sd.target||0)*1000);
+      clock.classList.remove('veiled','cd'); clock.textContent = sd.reverse ? fmtClockS(T-t,dec) : fmtClock(t,dec);
+      const b=$('resultBadge'); b.textContent=''; b.className=sd.success?'ok':'no';
+      if(sd.success) b.insertAdjacentHTML('beforeend','<svg class="okCheck" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-16"/></svg>');
+      b.append(sd.msg||(sd.success?'성공!':'실패')); b.classList.add('reveal');
+      const dd=$('resultDetail'); dd.textContent=''; const l1=document.createElement('div'); l1.append('목표 '); const s1=document.createElement('strong'); s1.textContent=fmtSec(sd.reverse?0:(sd.target||0),dec)+'초'; l1.append(s1,'  ·  오차 '); const s2=document.createElement('strong'); s2.textContent=fmtErr(t-T,dec)+'초'; l1.append(s2); dd.append(l1);
+      const chip=$('nameChip'); chip.style.display = cfg.practice ? 'none' : '';
+      const nm=cleanName(sd.name||''); chip.firstChild.textContent = nm ? nm+' 님, 이름을 남겼어요 (고치기)' : '이름 남기고 존재감 내뿜기'; chip.classList.toggle('done', !!nm);
+      $('autoBack').textContent=''; return;
+    }
+    toReady(); if(sd.target!=null){ curTarget=sd.target; curRand=!!sd.rand; renderReady(); }
+  }
+  if(MIRROR_ID){
+    listeners.devices.push(()=>mirrorApply());
+    const ctl=act=>{ sendCtl(MIRROR_ID, act); try{ parent.postMessage({lvCtl:act, id:MIRROR_ID}, '*'); }catch(e){} };
+    const block=e=>{ e.stopPropagation(); if(e.cancelable) e.preventDefault(); };
+    window.addEventListener('pointerdown', e=>{ block(e);
+      const tg=e.target;
+      if(state==='run'){ ctl(tg.closest && tg.closest('#cancelBtn') ? 'cancel' : 'stop'); return; }
+      if(state==='count'){ if(tg.closest && tg.closest('#cancelBtn')) ctl('cancel'); return; }
+      if(!tg.closest) return;
+      if(tg.closest('#startBtn')) ctl('start'); else if(tg.closest('#againBtn')) ctl('again');
+      else if(tg.closest('#nameChip')) try{ parent.postMessage({lvMsg:'이름 입력은 패드에서 직접 해 주세요'}, '*'); }catch(e){}
+    }, true);
+    ['click','pointerup','mousedown','mouseup','touchstart','touchend','dblclick','contextmenu'].forEach(ev=>window.addEventListener(ev, block, {capture:true, passive:false}));
+    window.addEventListener('keydown', e=>{ block(e); if(e.code==='Space'||e.key==='Enter'){ if(state==='run') ctl('stop'); else if(state==='ready') ctl('start'); else if(state==='result') ctl('again'); } }, true);
+  }
   /* 관리자가 설정을 바꾸면 패드 위쪽에 "~ 바뀌었어요"를 띄워요. 보통은 5초, 중요한 변경은 10초 */
   let prevCfg=null;
   function changeMsgs(a, b){
@@ -2329,7 +2407,7 @@ const Player = (function(){
     prevCfg=snap;
   });
   listeners.status.push(showPad);
-  return {enter(){ entered=true; showPad(); renderRank(); toReady(); applyCfg(); requestWake(); showWatch(adminWatching); renderModePills(); if(!prevCfg) prevCfg=JSON.parse(JSON.stringify(cfg)); }};
+  return {enter(){ entered=true; showPad(); renderRank(); toReady(); applyCfg(); requestWake(); showWatch(adminWatching); renderModePills(); if(!prevCfg) prevCfg=JSON.parse(JSON.stringify(cfg)); if(MIRROR_ID){ mKey=''; mirrorApply(); } }};
 })();
 
 /* ================= 관리자 화면 ================= */
@@ -2681,19 +2759,38 @@ const Admin = (function(){
       if(clockEl && sd.state==='run') lvEls[d.id]={el:clockEl, d};
     });
   }
-  function openLiveView(id){ lvOpen=id; $('liveView').classList.remove('hidden'); renderLiveView(); }
-  function closeLiveView(){ lvOpen=null; delete lvEls.view; $('liveView').classList.add('hidden'); }
+  let lvSrc=null;
+  function openLiveView(id){ lvOpen=id; $('liveView').classList.remove('hidden'); renderLiveView(); updateWatch(); }
+  function closeLiveView(){ lvOpen=null; lvSrc=null; delete lvEls.view; $('liveView').classList.add('hidden'); $('lvScreen').textContent=''; updateWatch(); }
+  /* 패드 화면을 실제 크기(패드가 알려 준 화면 크기)로 띄우고, 관리자 화면에 맞게 줄여요 */
+  function fitLive(){
+    const box=$('lvBox'), fr=$('lvFrame'); if(!box || !fr) return;
+    const d=devices[lvOpen]||{}, sd=d.data||{}, W=sd.vw||1280, H=sd.vh||800, st=$('lvScreen');
+    const k=Math.min((st.clientWidth||innerWidth)/W, (st.clientHeight||innerHeight-140)/H);
+    fr.style.width=W+'px'; fr.style.height=H+'px'; fr.style.transform='scale('+k+')';
+    box.style.width=Math.round(W*k)+'px'; box.style.height=Math.round(H*k)+'px';
+  }
+  addEventListener('resize', ()=>{ if(lvOpen) fitLive(); });
   function renderLiveView(){
     if(!lvOpen) return;
     const d=devices[lvOpen];
     if(!d){ closeLiveView(); toast('그 패드와 연결이 끊겼어요'); return; }
     const [lbl,col]=stLbl(d), on=isOn(d), sd=d.data||{};
     $('lvName').textContent=padName(d); $('lvState').textContent= on ? lbl : '연결 끊김'; $('lvState').style.color= on ? col : '#8a96a0';
-    const {sc, clockEl}=padScreen(d); const box=$('lvScreen'); box.textContent=''; box.append(sc);
-    delete lvEls.view; if(clockEl && sd.state==='run') lvEls.view={el:clockEl, d};
-    $('lvFoot').textContent = !on ? '마지막 소식: '+timeStr(d._seen) : sd.state==='run' ? '지금 도전 중이에요 · 시간은 이 화면에서 바로 흘러가요' : sd.state==='result' ? (sd.success?'성공':'실패')+' · '+timeStr(sd.at||Date.now()) : '';
+    if(lvSrc!==lvOpen){
+      lvSrc=lvOpen; const st=$('lvScreen'); st.textContent='';
+      const box=el('div'); box.id='lvBox'; const ld=el('div',null,'패드 화면을 불러오는 중…'); ld.id='lvLoad';
+      const fr=document.createElement('iframe'); fr.id='lvFrame'; fr.title=padName(d)+' 화면'; fr.src=location.pathname+'?mirror='+encodeURIComponent(lvOpen);
+      fr.onload=()=>setTimeout(()=>ld.remove(), 700);
+      box.append(fr, ld); st.append(box);
+    }
+    fitLive();
+    $('lvFoot').textContent = !on ? '마지막 소식: '+timeStr(d._seen) : '화면을 직접 눌러서 패드를 조작할 수 있어요 (시작, 정지, 처음으로, 다시 도전) · 이름 입력은 패드에서 해요';
     const list=devList().filter(isOn); $('lvPrev').disabled=$('lvNext').disabled = list.length<2;
   }
+  addEventListener('message', e=>{ if(e.source!==($('lvFrame')||{}).contentWindow) return; const m=e.data||{};
+    if(m.lvMsg) toast(String(m.lvMsg).slice(0,60));
+    if(m.lvCtl){ const n={start:'시작',stop:'정지',cancel:'처음으로',again:'다시 도전'}[m.lvCtl]; if(n) toast((devices[m.id]?devices[m.id].seq+'번 패드에 ':'')+'"'+n+'" 명령을 보냈어요'); } });
   function stepLiveView(dir){ const list=devList().filter(isOn); if(!list.length) return; let i=list.findIndex(x=>x.id===lvOpen); i=(i+dir+list.length)%list.length; lvOpen=list[i].id; renderLiveView(); }
   $('lvClose').onclick=closeLiveView; $('lvPrev').onclick=()=>stepLiveView(-1); $('lvNext').onclick=()=>stepLiveView(1);
   document.addEventListener('keydown', e=>{ if(!lvOpen) return; if(e.key==='Escape') closeLiveView(); else if(e.key==='ArrowLeft') stepLiveView(-1); else if(e.key==='ArrowRight') stepLiveView(1); });
@@ -3040,7 +3137,8 @@ const Admin = (function(){
     live:{t:'실시간 화면 사용법', intro:'켜져 있는 패드마다 지금 화면을 크게 미리 보여줘요. 패드가 상태를 바꾸면 거의 바로(보통 0.1~0.3초 안에) 여기에도 바뀌고, 도전 중인 시간은 이 화면에서 직접 흘러가서 끊기지 않아요. 이 화면을 보고 있으면 패드에도 "관리자가 화면을 보고 있어요"가 떠요.',
       items:[
         ['패드 미리보기','패드마다 대기, 도전 중, 결과, 잠김 상태와 그 화면이 보여요. 도전 중인 패드는 빨간 테두리로 표시돼요.'],
-        ['화면 보기','누르면(또는 미리보기 화면을 누르면) 그 패드 화면이 관리자 화면 전체에 크게 떠요. 위쪽 "이전 패드", "다음 패드"로 다른 패드로 넘어가고, "닫기"나 Esc 키로 닫아요. 키보드 ←, → 키도 돼요.'],
+        ['화면 보기','누르면(또는 미리보기 화면을 누르면) 그 패드에 떠 있는 화면이 순위판, 알림까지 그대로 크게 떠요. 위쪽 "이전 패드", "다음 패드"로 다른 패드로 넘어가고, "닫기"나 Esc 키로 닫아요. 키보드 ←, → 키도 돼요.'],
+        ['원격 제어','크게 보기 화면을 직접 누르면 패드를 누른 것과 똑같이 동작해요. 시작, 정지(도전 중엔 아무 곳이나 누르기), 처음으로, 다시 도전을 할 수 있고, 스페이스 바도 돼요. 크게 보기를 열어 두는 동안 그 패드 위쪽에 보라색 "원격 제어 중이에요" 알림이 계속 떠요. 이름 입력은 패드에서 직접 해야 해요.'],
         ['LIVE 표시','메뉴와 크게 보기 화면의 빨간 LIVE 표시는 실시간으로 보고 있다는 뜻이에요.'],
         ['안 보이는 패드','연결이 끊긴 패드는 여기 나오지 않아요. 컨트롤 센터 아래 "연결 끊긴 패드"에서 확인해요.']]},
     dash:{t:'컨트롤 센터 사용법', intro:'부스를 운영하는 동안 가장 많이 보는 화면이에요. 지금 켜져 있는 모든 패드의 화면이 실시간으로 보이고, 버튼 하나로 모든 패드를 한꺼번에 움직일 수 있어요. 이 화면을 열어 두면 패드 가장자리가 살짝 파랗게 빛나서 체험하는 사람도 관리자가 보고 있다는 걸 알 수 있어요.',
@@ -3325,7 +3423,7 @@ const Admin = (function(){
   };
 
   listeners.cfg.push(()=>{ if(!entered) return; if(isStudio(tab)){ if(!formDirty) fillForm(); else { renderPresets(); updateRangeHint(); } if(tab==='tools') renderTools(); } renderAll(); renderDevices(); });
-  function updateWatch(){ const vis=!$('adminScreen').classList.contains('hidden') && document.visibilityState!=='hidden'; setPresence(vis ? {role:'admin', watching: tab==='dash'||tab==='live'} : null); }
+  function updateWatch(){ const vis=!$('adminScreen').classList.contains('hidden') && document.visibilityState!=='hidden'; setPresence(vis ? {role:'admin', watching: tab==='dash'||tab==='live'||!!lvOpen, ctl: lvOpen||undefined} : null); }
   document.addEventListener('visibilitychange', ()=>{ if(entered) updateWatch(); });
   listeners.records.push(()=>renderAll());
   listeners.devices.push(()=>{ if(entered) renderDevices(); });
@@ -3336,10 +3434,12 @@ const Admin = (function(){
 /* ================= 시작 ================= */
 const mode = LS.get('mode', null);
 initDb();
-if(mode==='admin'){
+if(MIRROR_ID){ document.documentElement.classList.add('mirror'); show('player'); }
+else if(mode==='admin'){
   show(null);
   setTimeout(async ()=>{ if(await restoreStudent()){ show('admin'); setTimeout(()=>welcomeToast(adminWho.name), 500); } else if(await askPin('관리자 비밀번호', true)) show('admin'); }, 300);
-} else show(mode==='player' ? 'player' : null);
+}
+else show(mode==='player' ? 'player' : null);
 })();
 </script>
 </body>
