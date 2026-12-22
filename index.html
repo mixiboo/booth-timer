@@ -663,6 +663,7 @@ html.perf .confetti{display:none!important}
 @media (max-width:560px){ .edGrid{grid-template-columns:1fr} }
 /* 숨김 분류 */
 .fSep{width:1px;align-self:stretch;background:var(--line);margin:0 4px}
+.noName{color:var(--muted)!important;font-style:italic;font-weight:600}
 .hidTag{font-size:12px;font-weight:700;color:var(--muted);background:#eef1f3;border-radius:999px;padding:2px 8px;vertical-align:middle}
 /* 순위판 숨겨짐 칸 */
 #rankBox li.rkGrp{display:block;font-size:12px;font-weight:800;color:var(--muted);border-top:1px dashed var(--line);margin-top:4px;padding-top:5px}
@@ -891,7 +892,7 @@ html.perf .confetti{display:none!important}
         <div class="cardTitle">
           <div class="chips" id="recFilter"></div>
           <div class="btnRow">
-            <input id="recSearch" placeholder="번호나 이름 검색" style="height:48px;border-radius:12px;border:1px solid var(--line);padding:0 14px;font-size:16px;width:170px">
+            <input id="recSearch" placeholder="이름 검색" style="height:48px;border-radius:12px;border:1px solid var(--line);padding:0 14px;font-size:16px;width:170px">
             <select id="recSort" style="height:48px;border-radius:12px;border:1px solid var(--line);padding:0 10px;font-size:16px">
               <option value="err">오차 작은 순</option><option value="time">최신 순</option>
             </select>
@@ -1101,7 +1102,7 @@ html.perf .confetti{display:none!important}
         <div class="hint">고른 사진은 가운데를 정사각형으로 잘라 작게 줄여서 저장해요</div>
       </div>
     </div>
-    <label class="field">이름 <small class="hint">비워 두면 순위에 "숨겨짐"으로 나와요 (12자까지)</small><input type="text" id="edName" maxlength="12" placeholder="이름 없음"></label>
+    <label class="field">이름 <small class="hint">비워 두면 "이름 없음"으로 나와요 (12자까지)</small><input type="text" id="edName" maxlength="12" placeholder="이름 없음"></label>
     <div class="edGrid">
       <label class="field">멈춘 시간 (초)<input type="number" id="edTime" step="0.001" min="0" max="3600"></label>
       <label class="field">목표 (초)<input type="number" id="edTarget" step="0.01" min="0.5" max="600"></label>
@@ -1174,7 +1175,7 @@ html.perf .confetti{display:none!important}
       <div class="hint" id="dupInfo" style="font-size:16px"></div>
       <button class="dupBtn" id="dupRename">이름 바꾸기<small>다른 이름을 다시 적어요</small></button>
       <button class="dupBtn" id="dupReplace">예전 기록을 이 기록으로 바꾸기<small>같은 이름의 예전 기록은 지우고 이번 기록만 남겨요</small></button>
-      <button class="dupBtn" id="dupAnon">이름 없이 익명으로 남기기<small>이번 기록은 "N번 유저"로 남아요</small></button>
+      <button class="dupBtn" id="dupAnon">이름 없이 익명으로 남기기<small>이번 기록은 "이름 없음"으로 남아요</small></button>
       <div class="err" id="dupErr"></div>
     </div>
   </div>
@@ -1320,7 +1321,9 @@ function userNo(r){
   const asc = records.filter(x=>!x.no).sort((a,b)=>a.at-b.at);
   return asc.indexOf(r)+1;
 }
-function userLbl(r){ return userNo(r)+'번 유저'+(r.name?' ('+r.name+')':''); }
+function userLbl(r){ return r.name ? r.name : '이름 없음'; }
+/* 이름이 없으면 회색 "이름 없음"으로 보여요 */
+function nameEl(r, cls){ const e=document.createElement('span'); e.className=(cls||'')+(r && r.name ? '' : ' noName'); e.textContent=userLbl(r); return e; }
 function cleanName(v){ return String(v||'').replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g,'').trim().slice(0,12); }
 let localNo = 0;
 function nextNo(){
@@ -1366,11 +1369,11 @@ async function fetchPhotos(ids){
 function avatar(r, hideNo){
   const p = photos[r.id];
   if(p){ const im=document.createElement('img'); im.className='ava'; im.src=p; im.alt=''; return im; }
-  const d=document.createElement('span'); d.className='ava'; d.textContent = r.name ? r.name.slice(0,1) : (hideNo ? '?' : String(userNo(r))); return d;
+  const d=document.createElement('span'); d.className='ava'; d.textContent = r.name ? r.name.slice(0,1) : '?'; return d;
 }
-/* 순위에서 이름을 남기지 않은 사람은 "숨겨짐"으로 보여요 */
+/* 순위에서 이름을 남기지 않은 사람은 회색 "이름 없음"으로 보여요 */
 const RANK_N=15;
-function rankName(r){ return r.name ? r.name : '숨겨짐'; }
+function rankName(r){ return r.name ? r.name : '이름 없음'; }
 function emitDevices(){ listeners.devices.forEach(f=>f()); }
 const DEVICE_ID = (()=>{ let d=LS.get('deviceId',null); if(!d || !/^[a-z0-9]{4,40}$/.test(d)){ d='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); LS.set('deviceId',d); } return d; })();
 let mySeq = LS.get('deviceSeq', null);
@@ -1814,7 +1817,7 @@ const Player = (function(){
     const ps=$('playerScreen'); ps.classList.remove('vRun'); ps.classList.add('vResult');
     $('bRun').classList.add('hidden'); $('runHint').classList.add('hidden');
     const b=$('resultBadge'); b.className='no'; b.textContent=pick(['실패!','실패! 아깝네요..','실패! 조금 빨랐어요','실패! 겨우 이것밖에 안되세요?']);
-    const dt=$('resultDetail'); dt.textContent=(last.no?last.no+'번 유저  ·  ':'')+'목표 '+fmtSec(last.target,last.decimals)+'초  ·  오차 '+fmtErr(Math.round(fakeMs-last.target*1000),last.decimals)+'초'; dt.classList.remove('hidden'); b.classList.remove('hidden');
+    const dt=$('resultDetail'); dt.textContent='목표 '+fmtSec(last.target,last.decimals)+'초  ·  오차 '+fmtErr(Math.round(fakeMs-last.target*1000),last.decimals)+'초'; dt.classList.remove('hidden'); b.classList.remove('hidden');
     void b.offsetWidth; b.classList.add('reveal');
     const pc=$('pClock'); pc.classList.remove('shake'); void pc.offsetWidth; pc.classList.add('shake');
     clock.style.transform=''; clock.textContent=hc.fk.txt;
@@ -1935,7 +1938,7 @@ const Player = (function(){
     streak = ok ? streak+1 : 0;
     if(ok){ confetti(); if(cfg.streak && streak>=3) setTimeout(confetti, 450); } else { const pc=$('pClock'); pc.classList.remove('shake'); void pc.offsetWidth; pc.classList.add('shake'); }
     const d=$('resultDetail'); d.textContent='';
-    const l1=document.createElement('div'); const noSpan=document.createElement('span'); noSpan.id='resNo'; noSpan.textContent=last.practice ? '연습' : last.no+'번 유저'; l1.append(noSpan, '  ·  목표 '); const s1=document.createElement('strong'); s1.textContent=fmtSec(last.reverse?0:last.target,dec)+'초'; l1.append(s1); l1.append('  ·  오차 '); const s2=document.createElement('strong'); s2.textContent=fmtErr(shownErr,dec)+'초'; l1.append(s2);
+    const l1=document.createElement('div'); const noSpan=document.createElement('span'); noSpan.id='resNo'; noSpan.textContent=last.practice ? '연습  ·  ' : ''; l1.append(noSpan, '목표 '); const s1=document.createElement('strong'); s1.textContent=fmtSec(last.reverse?0:last.target,dec)+'초'; l1.append(s1); l1.append('  ·  오차 '); const s2=document.createElement('strong'); s2.textContent=fmtErr(shownErr,dec)+'초'; l1.append(s2);
     d.append(l1);
     if(auto===true){ const am=document.createElement('div'); am.className='autoStopNote'; am.textContent='목표보다 '+last.autoStop+'초 넘게 지나서 자동으로 멈췄어요'; d.append(am); }
     if(ok && cfg.streak && streak>=3){ const sk=document.createElement('div'); const tg=document.createElement('span'); tg.className='streakTag'; tg.textContent=streak+'연속 성공 보너스!'; sk.append(tg); d.append(sk); }
@@ -1949,8 +1952,7 @@ const Player = (function(){
     if(!last.practice) saveRecord(rec, last.id).then(no=>{
       if(!no || !last || last.id!==myId || no===last.no) return;
       last.no=no; rec.no=no; localNo=Math.max(localNo,no);
-      const n=$('resNo'); if(n) n.textContent=no+'번 유저';
-      if(state==='result') writeStatus({state:'result', no, name:last.name||undefined, target:last.target, elapsedMs:shownMs, success:ok, decimals:dec, msg:last.msg, reverse:last.reverse, at:Date.now()});
+            if(state==='result') writeStatus({state:'result', no, name:last.name||undefined, target:last.target, elapsedMs:shownMs, success:ok, decimals:dec, msg:last.msg, reverse:last.reverse, at:Date.now()});
     });
     writeStatus({state:'result', no:last.no, target:last.target, elapsedMs:shownMs, success:ok, decimals:dec, msg:msgTxt, reverse:last.reverse, at:Date.now()});
   }
@@ -2054,7 +2056,7 @@ const Player = (function(){
     if(!top.length){ const li=document.createElement('li'); li.textContent='아직 기록이 없어요. 첫 번째 주인공이 되어 보세요!'; ol.append(li); }
     const grp=top.map((r,i)=>[r,i]).filter(([r])=>r.name).concat(top.map((r,i)=>[r,i]).filter(([r])=>!r.name));
     const hidC=top.filter(r=>!r.name).length;
-    grp.forEach(([r,i],gi)=>{ if(!r.name && (gi===0 || grp[gi-1][0].name)){ const h=document.createElement('li'); h.className='rsGrp'; h.textContent='▸ 숨겨짐 · '+hidC+'명 (접혀 있어요)'; ol.append(h); }
+    grp.forEach(([r,i],gi)=>{ if(!r.name && (gi===0 || grp[gi-1][0].name)){ const h=document.createElement('li'); h.className='rsGrp'; h.textContent='▸ 이름 없음 · '+hidC+'명 (접혀 있어요)'; ol.append(h); }
       if(!r.name) return;
       const li=document.createElement('li'); const a=document.createElement('span'); a.className='r'; a.textContent=(i+1)+'위';
       const n=document.createElement('span'); n.className='n'+(r.name?'':' hid'); n.textContent=rankName(r);
@@ -2120,7 +2122,7 @@ const Player = (function(){
       const dups=records.filter(r=>r.id!==id && r.name && normName(r.name)===normName(name));
       if(dups.length){
         const best=dups.slice().sort((a,b)=>Math.abs(a.errorMs)-Math.abs(b.errorMs))[0];
-        $('dupInfo').textContent='"'+best.name+'" 이름으로 남은 기록: '+userNo(best)+'번 유저 · 목표 '+fmtSec(best.target,best.decimals)+'초 · 오차 '+fmtErr(best.errorMs||0,best.decimals)+'초'+(dups.length>1?' 외 '+(dups.length-1)+'개':'');
+        $('dupInfo').textContent='"'+best.name+'" 이름으로 남은 기록: 목표 '+fmtSec(best.target,best.decimals)+'초 · 오차 '+fmtErr(best.errorMs||0,best.decimals)+'초'+(dups.length>1?' 외 '+(dups.length-1)+'개':'');
         $('nameAsk').classList.add('hidden'); $('nameDup').classList.remove('hidden'); $('dupErr').textContent='';
         $('dupRename').onclick=()=>{ $('nameErr').textContent='다른 이름을 적어 주세요'; askView(); };
         $('dupAnon').onclick=()=>done('');
@@ -2169,11 +2171,11 @@ const Player = (function(){
     fetchPhotos(top.map(r=>r.id));
     const ol=$('rkList'); ol.textContent='';
     if(!top.length){ const e=document.createElement('div'); e.className='rkEmpty'; e.textContent='첫 번째 기록의 주인공이 되어 보세요'; ol.append(e); }
-    /* 이름 남긴 사람 먼저, 그 아래 "숨겨짐" 칸에 이름 없는 사람 (순위 숫자는 전체 순위 그대로) */
+    /* 이름 남긴 사람 먼저, 그 아래 "이름 없음" 칸에 이름 없는 사람 (순위 숫자는 전체 순위 그대로) */
     const grouped=top.map((r,i)=>[r,i]).filter(([r])=>r.name).concat(top.map((r,i)=>[r,i]).filter(([r])=>!r.name));
     const hidCnt=top.filter(r=>!r.name).length;
     grouped.forEach(([r,i],gi)=>{
-      if(!r.name && (gi===0 || grouped[gi-1][0].name)){ const h=document.createElement('li'); h.className='rkGrp'; h.textContent='▸ 숨겨짐 · '+hidCnt+'명 (접혀 있어요)'; ol.append(h); }
+      if(!r.name && (gi===0 || grouped[gi-1][0].name)){ const h=document.createElement('li'); h.className='rkGrp'; h.textContent='▸ 이름 없음 · '+hidCnt+'명 (접혀 있어요)'; ol.append(h); }
       if(!r.name) return;
       const li=document.createElement('li');
       const a=document.createElement('span'); a.className='rk'; a.textContent=(i+1)+'위';
@@ -2185,7 +2187,7 @@ const Player = (function(){
       const pr=document.createElement('div'); pr.className='pr'; pr.textContent=(i+1)+'위';
       const pn=document.createElement('div'); pn.className='pn'; const pe=document.createElement('div'); pe.className='pe';
       let av;
-      if(r){ av=avatar(r,true); pn.textContent=rankName(r); pe.textContent=fmtSec(shownSec(r), r.decimals||dec)+'초'; }
+      if(r){ av=avatar(r,true); pn.textContent=rankName(r); pn.classList.toggle('noName', !r.name); pe.textContent=fmtSec(shownSec(r), r.decimals||dec)+'초'; }
       else { av=document.createElement('span'); av.className='ava'; av.textContent='?'; pn.textContent='비어 있어요'; pe.textContent='도전해 보세요'; }
       c.append(pr, av, pn, pe); pd.append(c); });
     const ok=list.filter(r=>r.success).length;
@@ -2315,7 +2317,7 @@ const Admin = (function(){
   function el(tag, cls, text){ const e=document.createElement(tag); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e; }
   function timeStr(at){ const d=new Date(at); return d.getHours()+'시 '+String(d.getMinutes()).padStart(2,'0')+'분'; }
   function shownMs(r){ return r.displayMs!=null ? r.displayMs : (r.elapsedMs||0); }
-  function who(r){ return r.name ? r.name : userNo(r)+'번 유저'; }
+  function who(r){ return userLbl(r); }
   function curList(){ const l = cfg.randTarget ? records.slice() : records.filter(r=>Number(r.target)===Number(cfg.target)); return l; }
   function topOf(list){ return list.slice().sort((a,b)=>Math.abs(a.errorMs)-Math.abs(b.errorMs) || a.at-b.at); }
 
@@ -2402,7 +2404,7 @@ const Admin = (function(){
         armedId=null; del.disabled=true; del.textContent='삭제 중…';
         const res = await adminRpc('booth_delete_record',{p_id:r.id});
         if(res.error || !res.data){ toast('삭제하지 못했어요'); del.disabled=false; del.textContent='삭제'; return; }
-        records=records.filter(x=>x.id!==r.id); emitRecords(); toast(userLbl(r)+' 기록을 지웠어요');
+        records=records.filter(x=>x.id!==r.id); emitRecords(); toast((r.name?r.name+' ':'')+'기록을 지웠어요');
       } else {
         armedId=r.id; armedAt=Date.now(); renderRecent(); renderRecords();
         setTimeout(()=>{ if(armedId===r.id && Date.now()-armedAt>=4000){ armedId=null; renderRecent(); renderRecords(); } },4100);
@@ -2419,7 +2421,7 @@ const Admin = (function(){
     const body=$('recentBody'); body.textContent='';
     records.slice(0,8).forEach(r=>{
       const tr=document.createElement('tr'); const dec=clampDec(r.decimals);
-      tr.append(td(userLbl(r)), td(fmtSec(r.target,dec),'n'), td(fmtSec((r.elapsedMs||0)/1000,dec),'n'), td(fmtErr(r.errorMs||0,dec),'n'), td(r.success?'성공':'실패', r.success?'ok':'no'), td(timeStr(r.at)), (()=>{ const c=document.createElement('td'); c.append(delBtn(r)); return c; })());
+      tr.append((()=>{ const c=td(''); c.append(nameEl(r)); return c; })(), td(fmtSec(r.target,dec),'n'), td(fmtSec((r.elapsedMs||0)/1000,dec),'n'), td(fmtErr(r.errorMs||0,dec),'n'), td(r.success?'성공':'실패', r.success?'ok':'no'), td(timeStr(r.at)), (()=>{ const c=document.createElement('td'); c.append(delBtn(r)); return c; })());
       body.append(tr);
     });
     $('recentEmpty').classList.toggle('hidden', records.length>0);
@@ -2439,7 +2441,7 @@ const Admin = (function(){
     });
     const hidN=records.filter(r=>!r.name).length, namedN=records.length-hidN;
     f.append(el('span','fSep'));
-    [['all','모든 사람'],['named','이름 있음 '+namedN],['hidden','숨김 '+hidN]].forEach(([v,l])=>{ const b=el('button','btn'+(nameFilter===v?' on':'')+(v==='hidden'?' hidChip':''), l); b.onclick=()=>{ nameFilter=v; renderRecords(); }; f.append(b); });
+    [['all','모든 사람'],['named','이름 있음 '+namedN],['hidden','이름 없음 '+hidN]].forEach(([v,l])=>{ const b=el('button','btn'+(nameFilter===v?' on':'')+(v==='hidden'?' hidChip':''), l); b.onclick=()=>{ nameFilter=v; renderRecords(); }; f.append(b); });
     if(filter!=='all' && !targets.includes(filter)) filter='all';
     const body=$('recBody'); body.textContent='';
     const list=filtered();
@@ -2447,7 +2449,7 @@ const Admin = (function(){
     list.forEach((r,i)=>{
       const tr=document.createElement('tr'); const dec=clampDec(r.decimals);
       const c=document.createElement('td'); const eb=el('button','btn sm editBtn','수정'); eb.onclick=()=>openEdit(r.id); c.append(eb, delBtn(r));
-      const uc=td(''); uc.append(avatar(r), ' ', userLbl(r)); if(!r.name) uc.append(' ', el('span','hidTag','숨김'));
+      const uc=td(''); uc.append(avatar(r), ' ', nameEl(r));
       tr.append(td($('recSort').value==='err'?String(i+1):'-'), uc, td(r.pad?r.pad+'번':'-'), td(fmtSec(r.target,dec),'n'), tdShown(r,dec), td(fmtErr(r.errorMs||0,dec),'n'), td(r.success?'성공':'실패', r.success?'ok':'no'), td(timeStr(r.at)), c);
       body.append(tr);
     });
@@ -2501,22 +2503,22 @@ const Admin = (function(){
     pk.forEach(k=>{ const p=pads[k]; const row=el('div','pdRow'); const tr=el('div','tr'); const i=el('i'); i.style.width=(p.n/pmx*100)+'%'; tr.append(i); row.append(el('span',null,k+'번 패드'), tr, el('b',null,p.n+'번 · '+Math.round(p.ok/p.n*100)+'%')); pb.append(row); });
     /* 명예의 전당 */
     const top=topOf(curList()).slice(0,RANK_N); fetchPhotos(top.map(r=>r.id));
-    const fameWho=r=>r.name ? r.name : '숨겨짐 ('+userNo(r)+'번)';
+    const fameWho=r=>userLbl(r);
     $('fameSub').textContent = cfg.randTarget ? '랜덤 목표 · 오차 순' : fmtSec(cfg.target,dec)+'초 기준';
     const fp=$('famePod'); fp.textContent='';
     [[1,'#a9b6bd',48,40],[0,'#d9a520',60,64],[2,'#c08a5a',44,28]].forEach(([i,c,sz,h])=>{ const r=top[i]; const d=el('div','fp'); d.style.setProperty('--c',c);
       let av; if(r){ av=avatar(r); } else { av=el('span','ava','?'); }
       av.style.width=av.style.height=sz+'px'; av.style.fontSize=Math.round(sz/2.6)+'px';
       const b=el('div','fb',String(i+1)); b.style.height=h+'px';
-      d.append(av, el('div','fn', r?fameWho(r):'비어 있어요'), b); fp.append(d); });
+      d.append(av, el('div','fn'+(r&&!r.name?' noName':''), r?fameWho(r):'비어 있어요'), b); fp.append(d); });
     const fl=$('fameList'); fl.textContent='';
     if(!top.length) fl.append(el('div','hint','아직 기록이 없어요.'));
     const fg=top.map((r,i)=>[r,i]).filter(([r])=>r.name).concat(top.map((r,i)=>[r,i]).filter(([r])=>!r.name));
     const fh=top.filter(r=>!r.name).length;
     let hidBox=null;
-    fg.forEach(([r,i],gi)=>{ if(!r.name && (gi===0 || fg[gi-1][0].name)){ hidBox=document.createElement('details'); hidBox.className='fGrpBox'; hidBox.open=fameHidOpen; hidBox.ontoggle=()=>{ fameHidOpen=hidBox.open; }; hidBox.append(el('summary','fGrp','숨겨짐 · '+fh+'명 (눌러서 펼치기)')); fl.append(hidBox); }
+    fg.forEach(([r,i],gi)=>{ if(!r.name && (gi===0 || fg[gi-1][0].name)){ hidBox=document.createElement('details'); hidBox.className='fGrpBox'; hidBox.open=fameHidOpen; hidBox.ontoggle=()=>{ fameHidOpen=hidBox.open; }; hidBox.append(el('summary','fGrp','이름 없음 · '+fh+'명 (눌러서 펼치기)')); fl.append(hidBox); }
       const row=el('div','fRow'); const av=avatar(r); av.style.width=av.style.height='32px';
-      row.append(el('span','r',String(i+1)), av, el('span','nm',fameWho(r)), el('span','v',fmtSec(shownMs(r)/1000, clampDec(r.decimals))+'초')); (r.name || !hidBox ? fl : hidBox).append(row); });
+      row.append(el('span','r',String(i+1)), av, el('span','nm'+(r.name?'':' noName'),fameWho(r)), el('span','v',fmtSec(shownMs(r)/1000, clampDec(r.decimals))+'초')); (r.name || !hidBox ? fl : hidBox).append(row); });
     /* 목표 시간별 성공 확률 */
     const groups={}; records.forEach(r=>{ const k=String(r.target); (groups[k]=groups[k]||{n:0,ok:0}); groups[k].n++; if(r.success) groups[k].ok++; });
     const keys=Object.keys(groups).sort((a,b)=>a-b);
@@ -2572,7 +2574,7 @@ const Admin = (function(){
     } else if(sd.state==='result'){
       const m=el('div','msg', sd.msg || (sd.success?'성공!':'실패')); m.style.color = sd.success ? '#1f8a52' : '#e8211a';
       if(cfg.theme==='track'||cfg.theme==='arcade') m.style.color = sd.success ? '#7dffb6' : '#ffd0cc';
-      const t=sd.elapsedMs||0; sc.append(m, el('div','big', sd.reverse ? fmtClockS(Math.round((sd.target||0)*1000)-t, dec) : fmtClock(t, dec)), el('div','sm', (sd.no?sd.no+'번 유저':'')+(sd.name?' · '+cleanName(sd.name):'')));
+      const t=sd.elapsedMs||0; sc.append(m, el('div','big', sd.reverse ? fmtClockS(Math.round((sd.target||0)*1000)-t, dec) : fmtClock(t, dec)), el('div','sm'+(sd.name?'':' noName'), sd.name?cleanName(sd.name):'이름 없음'));
     } else if(sd.state==='ready'){
       sc.append(el('div','sm', sd.rand?'랜덤 목표':'다음 도전자를 기다려요'), el('div','big', fmtSec(sd.reverse?0:(sd.target||cfg.target), dec)+'초'), el('div','sm','에 맞춰 멈추세요'));
     } else sc.append(el('div','sm','소식을 기다리는 중'));
@@ -2594,7 +2596,7 @@ const Admin = (function(){
       const [lbl,col] = off ? ['연결 끊김','#8a96a0'] : (locked && sd.state!=='run' ? ['잠김','#8a96a0'] : (map[sd.state]||['','#8a96a0']));
       const st=el('span','st'); const dot=el('span','dot'); dot.style.background=col; st.style.color=col; st.append(dot, req?'해제 요청':lbl); h.append(st);
       const {sc, clockEl}=padScreen(d);
-      const w=el('div','ptWho', off ? '마지막 소식: '+timeStr(d._seen) : (sd.state==='run' ? (sd.no?sd.no+'번 유저 도전 중':'도전 중') : sd.state==='result' ? (sd.success?'성공':'실패')+' · '+timeStr(sd.at||now) : sd.state==='ready' ? '다음 도전자를 기다려요' : ''));
+      const w=el('div','ptWho', off ? '마지막 소식: '+timeStr(d._seen) : (sd.state==='run' ? '도전 중' : sd.state==='result' ? (sd.success?'성공':'실패')+' · '+timeStr(sd.at||now) : sd.state==='ready' ? '다음 도전자를 기다려요' : ''));
       const bt=el('div','ptBtns');
       if(!off){
         const lb=el('button','btn', locked?'잠금 풀기':'잠금'); lb.onclick=()=> locked ? unlockPad(d.id) : lockPad(d.id);
@@ -2979,11 +2981,11 @@ const Admin = (function(){
     records:{t:'기록 사용법', intro:'지금까지의 모든 도전 기록을 표로 보는 곳이에요. 찾기, 정렬, 삭제, 내보내기를 할 수 있어요.',
       items:[
         ['목표별 버튼','전체 또는 목표 시간(예: 10초, 14초)별로 골라 볼 수 있어요.'],
-        ['숨김 분류','이름을 남기지 않은 기록(순위에 "숨겨짐"으로 나오는 사람)만 "숨김"에 모여요. "이름 있음"은 이름을 남긴 사람만, "모든 사람"은 전부 보여줘요. 숨김 기록도 "수정"에서 이름을 넣으면 이름 있음으로 옮겨가요.'],
-        ['번호나 이름 검색','"12" 처럼 유저 번호나 이름 일부를 적으면 그 기록만 보여요.'],
+        ['이름 분류','이름을 남기지 않은 기록은 어디서나 회색 "이름 없음"으로 보이고, "이름 없음" 버튼을 누르면 그런 기록만 모여요. "이름 있음"은 이름을 남긴 사람만, "모든 사람"은 전부 보여줘요. 이름 없는 기록도 "수정"에서 이름을 넣으면 이름 있음으로 옮겨가요.'],
+        ['이름 검색','이름 일부를 적으면 그 기록만 보여요.'],
         ['정렬','"오차 작은 순"(정확한 사람이 위로) 또는 "최신 순"으로 바꿔요.'],
         ['CSV 내보내기','모든 기록을 엑셀에서 열 수 있는 파일로 내려받아요. 부스가 끝나면 꼭 한 번 받아 두세요.'],
-        ['기록 수정','줄 오른쪽 "수정"을 누르면 이름, 멈춘 시간, 목표, 허용 오차, 프로필 사진을 고칠 수 있어요. 시간을 고치면 오차와 성공 여부가 자동으로 다시 계산되고, 순위와 통계에도 바로 반영돼요. 이름을 비우면 순위에 "숨겨짐"으로 나와요. 사진은 "사진 바꾸기"로 새로 고르거나 "사진 지우기"로 뺄 수 있어요.'],
+        ['기록 수정','줄 오른쪽 "수정"을 누르면 이름, 멈춘 시간, 목표, 허용 오차, 프로필 사진을 고칠 수 있어요. 시간을 고치면 오차와 성공 여부가 자동으로 다시 계산되고, 순위와 통계에도 바로 반영돼요. 이름을 비우면 회색 "이름 없음"으로 나와요. 사진은 "사진 바꾸기"로 새로 고르거나 "사진 지우기"로 뺄 수 있어요.'],
         ['기록 한 줄 삭제','줄 오른쪽 삭제 버튼을 두 번 눌러야 지워져요. 실수로 잘못 남은 기록만 지워 주세요.'],
         ['기록 전체 삭제','모든 기록을 지워요. 비밀번호(학번으로 들어왔다면 학번과 이름)를 한 번 더 확인해요. 되돌릴 수 없어요.'],
         ['표의 칸','번호, 이름(남긴 경우), 목표, 멈춘 시간, 오차, 성공 여부, 패드 번호, 시각이 나와요. 난이도 보정으로 화면에 목표 시간 그대로 보여준 기록도 실제 멈춘 시간이 따로 남아 있어요.']],
@@ -3089,7 +3091,7 @@ const Admin = (function(){
   function openEdit(id){
     const r=records.find(x=>x.id===id); if(!r) return;
     edId=id; edPhoto=undefined; fetchPhotos([id]);
-    $('edTitle').textContent=userNo(r)+'번 유저 기록 수정';
+    $('edTitle').textContent=(r.name?r.name+' ':'')+'기록 수정';
     $('edName').value=r.name||''; $('edTime').value=((r.elapsedMs||0)/1000).toFixed(3);
     $('edTarget').value=Number(r.target); $('edTol').value=Number(r.tolerance);
     $('edErr').textContent=''; $('edFile').value='';
@@ -3125,7 +3127,7 @@ const Admin = (function(){
     const err=ms-Math.round(tg*1000);
     Object.assign(r,{name:nm, elapsedMs:ms, displayMs:null, errorMs:err, target:tg, tolerance:tol, success:Math.abs(err)<=Math.round(tol*1000)});
     emitRecords(); btn.disabled=false; $('editModal').classList.add('hidden'); edId=null;
-    toast(userNo(r)+'번 유저 기록을 고쳤어요');
+    toast((r.name?r.name+' ':'')+'기록을 고쳤어요');
   };
   const studioEl=document.querySelector('#tab-settings .studio');
   ['click','input','change'].forEach(ev=>studioEl.addEventListener(ev, e=>{
