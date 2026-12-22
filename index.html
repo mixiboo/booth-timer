@@ -892,6 +892,7 @@ html.perf .confetti{display:none!important}
         <div class="cardTitle">
           <div class="chips" id="recFilter"></div>
           <div class="btnRow">
+            <button class="btn primary" id="recAddBtn" type="button">+ 기록 추가</button>
             <input id="recSearch" placeholder="이름 검색" style="height:48px;border-radius:12px;border:1px solid var(--line);padding:0 14px;font-size:16px;width:170px">
             <select id="recSort" style="height:48px;border-radius:12px;border:1px solid var(--line);padding:0 10px;font-size:16px">
               <option value="err">오차 작은 순</option><option value="time">최신 순</option>
@@ -2985,6 +2986,7 @@ const Admin = (function(){
         ['이름 검색','이름 일부를 적으면 그 기록만 보여요.'],
         ['정렬','"오차 작은 순"(정확한 사람이 위로) 또는 "최신 순"으로 바꿔요.'],
         ['CSV 내보내기','모든 기록을 엑셀에서 열 수 있는 파일로 내려받아요. 부스가 끝나면 꼭 한 번 받아 두세요.'],
+        ['기록 추가','"+ 기록 추가"를 누르면 이름(비워도 돼요), 멈춘 시간, 목표, 허용 오차, 프로필 사진을 넣어 새 기록을 만들 수 있어요. 오차와 성공 여부는 자동으로 계산되고, 순위와 통계에 바로 들어가요. 패드가 꺼져서 놓친 기록이나 종이에 적어 둔 기록을 넣을 때 써요.'],
         ['기록 수정','줄 오른쪽 "수정"을 누르면 이름, 멈춘 시간, 목표, 허용 오차, 프로필 사진을 고칠 수 있어요. 시간을 고치면 오차와 성공 여부가 자동으로 다시 계산되고, 순위와 통계에도 바로 반영돼요. 이름을 비우면 회색 "이름 없음"으로 나와요. 사진은 "사진 바꾸기"로 새로 고르거나 "사진 지우기"로 뺄 수 있어요.'],
         ['기록 한 줄 삭제','줄 오른쪽 삭제 버튼을 두 번 눌러야 지워져요. 실수로 잘못 남은 기록만 지워 주세요.'],
         ['기록 전체 삭제','모든 기록을 지워요. 비밀번호(학번으로 들어왔다면 학번과 이름)를 한 번 더 확인해요. 되돌릴 수 없어요.'],
@@ -3074,11 +3076,11 @@ const Admin = (function(){
       const go=el('button','btn sm','이 메뉴로 가기'); go.onclick=()=>setTab(k); tt.append(go); c.append(tt, helpBody(h)); g.append(c); });
   }
   /* ===== 기록 수정: 이름, 멈춘 시간, 목표, 허용 오차, 프로필 사진 ===== */
-  let edId=null, edPhoto; // edPhoto: undefined=그대로, null=지우기, 문자열=새 사진
+  let edId=null, edPhoto, edAdd=false; // edPhoto: undefined=그대로, null=지우기, 문자열=새 사진 · edAdd: 새 기록 추가 중
   function edRender(){
-    const r=records.find(x=>x.id===edId); if(!r) return;
+    const r=edAdd ? null : records.find(x=>x.id===edId); if(!edAdd && !r) return;
     const box=$('edAva'); box.textContent='';
-    const ph = edPhoto===undefined ? photos[r.id] : edPhoto;
+    const ph = edPhoto===undefined ? (r ? photos[r.id] : null) : edPhoto;
     if(ph){ const im=document.createElement('img'); im.src=ph; im.alt=''; box.append(im); }
     else box.textContent = $('edName').value.trim() ? $('edName').value.trim().slice(0,1) : '?';
     $('edPhDel').disabled = !ph;
@@ -3086,16 +3088,45 @@ const Admin = (function(){
     const c=$('edCalc'); c.textContent='';
     if(!(t>=0) || !(tg>=0.5) || !(tol>=0)){ c.append('숫자를 모두 적어 주세요'); return; }
     const err=Math.round(t*1000)-Math.round(tg*1000), ok=Math.abs(err)<=Math.round(tol*1000);
-    c.append('오차 ', el('b',null,fmtErr(err,3)+'초'), ' · 판정 ', el('b', ok?'ok':'no', ok?'성공':'실패'), '  (저장하면 순위와 통계에 바로 반영돼요)');
+    c.append('오차 ', el('b',null,fmtErr(err,3)+'초'), ' · 판정 ', el('b', ok?'ok':'no', ok?'성공':'실패'), edAdd ? '  (추가하면 순위와 통계에 바로 들어가요)' : '  (저장하면 순위와 통계에 바로 반영돼요)');
   }
   function openEdit(id){
     const r=records.find(x=>x.id===id); if(!r) return;
-    edId=id; edPhoto=undefined; fetchPhotos([id]);
+    edId=id; edAdd=false; edPhoto=undefined; fetchPhotos([id]); $('edSave').textContent='저장';
     $('edTitle').textContent=(r.name?r.name+' ':'')+'기록 수정';
     $('edName').value=r.name||''; $('edTime').value=((r.elapsedMs||0)/1000).toFixed(3);
     $('edTarget').value=Number(r.target); $('edTol').value=Number(r.tolerance);
     $('edErr').textContent=''; $('edFile').value='';
     $('editModal').classList.remove('hidden'); edRender();
+  }
+  /* 관리자가 직접 기록 추가: 현장에서 놓친 기록이나 종이에 적은 기록을 넣을 때 써요 */
+  function openAdd(){
+    edId=null; edAdd=true; edPhoto=undefined;
+    $('edTitle').textContent='기록 추가'; $('edSave').textContent='추가';
+    $('edName').value=''; $('edTime').value='';
+    $('edTarget').value=Number(cfg.target); $('edTol').value=Number(cfg.tolerance);
+    $('edErr').textContent=''; $('edFile').value='';
+    $('editModal').classList.remove('hidden'); edRender(); setTimeout(()=>$('edTime').focus(), 50);
+  }
+  $('recAddBtn').onclick=openAdd;
+  async function saveAdd(){
+    const t=Number($('edTime').value), tg=Number($('edTarget').value), tol=Number($('edTol').value), nm=cleanName($('edName').value);
+    if($('edTime').value==='' || !(t>=0 && t<=3600) || !(tg>=0.5 && tg<=600) || !(tol>=0 && tol<=5)){ $('edErr').textContent='숫자를 확인해 주세요 (멈춘 시간, 목표 0.5~600초, 오차 0~5초)'; return; }
+    if(!sb){ $('edErr').textContent='서버에 연결되지 않아 추가할 수 없어요. 인터넷 연결을 확인해 주세요'; return; }
+    const btn=$('edSave'); btn.disabled=true; $('edErr').textContent='추가하는 중…';
+    const ms=Math.round(t*1000), err=ms-Math.round(tg*1000), ok=Math.abs(err)<=Math.round(tol*1000), id=newRecId();
+    const rec={target:tg, tolerance:tol, decimals:cfg.decimals, elapsedMs:ms, rawMs:ms, errorMs:err, success:ok, at:Date.now()};
+    let no=null;
+    try{ const {data, error}=await sb.rpc('booth_add_record',{p_id:id, p_rec:rec}); if(!error) no=data; }catch(e){}
+    if(!no){ btn.disabled=false; $('edErr').textContent='추가하지 못했어요. 인터넷 연결을 확인해 주세요'; return; }
+    if(nm){ const res=await adminRpc('booth_admin_edit_record',{p_id:id, p_name:nm, p_elapsed_ms:ms, p_target:tg, p_tolerance:tol});
+      if(res.error || !res.data){ btn.disabled=false; $('edErr').textContent='기록은 추가했지만 이름은 저장하지 못했어요. 목록에서 "수정"으로 넣어 주세요'; } }
+    if(edPhoto){ const pr=await adminRpc('booth_admin_set_photo',{p_id:id, p_photo:edPhoto}); if(!pr.error && pr.data){ photos[id]=edPhoto; photoListeners.forEach(f=>f()); } }
+    const old=records.find(x=>x.id===id);
+    const r=Object.assign(old||{}, {id, no, name:nm, target:tg, tolerance:tol, decimals:cfg.decimals, elapsedMs:ms, rawMs:ms, displayMs:null, errorMs:err, success:ok, at:rec.at, pad:null});
+    if(!old) records.push(r);
+    emitRecords(); btn.disabled=false; $('editModal').classList.add('hidden'); edAdd=false;
+    toast((nm?nm+' ':'')+'기록을 추가했어요 ('+(ok?'성공':'실패')+')');
   }
   ['edName','edTime','edTarget','edTol'].forEach(i=>$(i).addEventListener('input', edRender));
   photoListeners.push(()=>{ if(edId && !$('editModal').classList.contains('hidden')) edRender(); });
@@ -3110,8 +3141,9 @@ const Admin = (function(){
     img.onerror=()=>{ $('edErr').textContent='이 사진은 열 수 없어요. 다른 사진을 골라 주세요'; URL.revokeObjectURL(url); };
     img.src=url;
   };
-  $('edCancel').onclick=()=>{ $('editModal').classList.add('hidden'); edId=null; };
+  $('edCancel').onclick=()=>{ $('editModal').classList.add('hidden'); edId=null; edAdd=false; };
   $('edSave').onclick=async()=>{
+    if(edAdd) return saveAdd();
     const r=records.find(x=>x.id===edId); if(!r) return;
     const t=Number($('edTime').value), tg=Number($('edTarget').value), tol=Number($('edTol').value), nm=$('edName').value.trim().slice(0,12);
     if(!(t>=0 && t<=3600) || !(tg>=0.5 && tg<=600) || !(tol>=0 && tol<=5)){ $('edErr').textContent='숫자를 확인해 주세요 (목표 0.5~600초, 오차 0~5초)'; return; }
