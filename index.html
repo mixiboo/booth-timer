@@ -1378,23 +1378,35 @@ const listeners = {cfg:[], records:[], status:[], cmd:[], devices:[], watch:[], 
 function sendCtl(to, act){ if(liveCh && liveReady) try{ liveCh.send({type:'broadcast', event:'ctl', payload:{to, act, at:Date.now()}}); return true; }catch(e){} return false; }
 /* 관리자가 패드 화면을 보고 있는지: 서버에 저장하지 않는 실시간 접속 표시(presence)로 주고받아요 */
 let liveCh=null, liveReady=false;
-let presenceCh=null, presenceReady=false, presenceWant=null, adminWatching=false, remoteCtl=false;
+/* 관리자가 보고 있음·원격 제어 중 알림: 관리자가 3초마다 broadcast로 알리고, 패드는 9초 안에 소식이 있으면 켜요
+   (예전 presence 방식은 Supabase presence 횟수 제한에 걸려 패드에 안 뜨는 일이 있어서 바꿨어요) */
+let presenceWant=null, adminWatching=false, remoteCtl=false; const watchers={};
 if(new URLSearchParams(location.search).get('mirror')){ adminWatching=true; remoteCtl=true; }
+let watchSendT=0, watchLastSent=0;
+function sendWatch(){
+  if(!liveCh || !liveReady) return;
+  watchLastSent=Date.now();
+  const v=presenceWant;
+  try{ liveCh.send({type:'broadcast', event:'watch', payload: v ? {from:DEVICE_ID, watching:!!v.watching, ctl:v.ctl||null} : {from:DEVICE_ID, off:true}}); }catch(e){}
+}
 function setPresence(v){
   if(MIRROR_ID) return;
-  const key=JSON.stringify(v);
-  if(JSON.stringify(presenceWant)===key) return;
-  presenceWant=v;
-  if(!presenceCh || !presenceReady) return;
-  try{ if(v) presenceCh.track(v); else presenceCh.untrack(); }catch(e){}
+  const key=JSON.stringify(v||null);
+  if(JSON.stringify(presenceWant||null)===key) return;
+  presenceWant=v||null;
+  clearTimeout(watchSendT);
+  watchSendT=setTimeout(sendWatch, v ? Math.max(0, 300-(Date.now()-watchLastSent)) : 0);
 }
+setInterval(()=>{ if(presenceWant && document.visibilityState!=='hidden') sendWatch(); }, 3000);
+addEventListener('pagehide', ()=>{ if(presenceWant){ presenceWant=null; sendWatch(); } });
 function readPresence(){
-  if(!presenceCh) return;
-  let w=false, rc=false; try{ const st=presenceCh.presenceState(); Object.keys(st).forEach(k=>{ (st[k]||[]).forEach(m=>{ if(m && m.role==='admin' && m.watching) w=true; if(m && m.role==='admin' && m.ctl===DEVICE_ID) rc=true; }); }); }catch(e){}
+  const now=Date.now(); let w=false, rc=false;
+  Object.keys(watchers).forEach(k=>{ const m=watchers[k]; if(now-m.at>9000){ delete watchers[k]; return; } if(m.watching) w=true; if(m.ctl===DEVICE_ID) rc=true; });
   if(MIRROR_ID){ w=true; rc=true; }
   if(w!==adminWatching){ adminWatching=w; listeners.watch.forEach(f=>f(w)); }
   if(rc!==remoteCtl){ remoteCtl=rc; listeners.watch.forEach(f=>f(adminWatching)); }
 }
+setInterval(readPresence, 2000);
 let devices = {};
 /* 프로필 사진: 기록 id -> 사진 (없으면 null) */
 const photos = {};
@@ -1423,7 +1435,7 @@ function emitDevices(){ listeners.devices.forEach(f=>f()); }
 /* 관리자 실시간 화면 안에서 패드 화면을 그대로 비춰 보여줄 때(?mirror=패드id) 쓰는 모드예요. 이 모드는 기록·상태를 보내지 않고 소리도 내지 않아요 */
 const MIRROR_ID = (()=>{ try{ const m=new URLSearchParams(location.search).get('mirror'); return m && /^[a-z0-9]{4,40}$/.test(m) ? m : null; }catch(e){ return null; } })();
 const DEVICE_ID = MIRROR_ID || (()=>{ let d=LS.get('deviceId',null); if(!d || !/^[a-z0-9]{4,40}$/.test(d)){ d='d'+Date.now().toString(36)+Math.random().toString(36).slice(2,8); LS.set('deviceId',d); } return d; })();
-let mySeq = LS.get('deviceSeq', null);
+let mySeq = MIRROR_ID ? null : LS.get('deviceSeq', null);
 let records = [];
 let connState = 'wait';
 let sb = null;
@@ -1486,12 +1498,11 @@ async function initDb(){
     }).on('broadcast',{event:'ctl'},({payload:p})=>{
       if(!p || MIRROR_ID || p.to!==DEVICE_ID || !p.act) return;
       listeners.ctl.forEach(f=>f(p.act));
-    }).subscribe(st=>{ liveReady = st==='SUBSCRIBED'; });
-  }catch(e){}
-  try{
-    presenceCh = sb.channel('booth-presence', {config:{presence:{key:DEVICE_ID}}});
-    presenceCh.on('presence',{event:'sync'},readPresence).on('presence',{event:'join'},readPresence).on('presence',{event:'leave'},readPresence)
-      .subscribe(st=>{ if(st==='SUBSCRIBED'){ presenceReady=true; if(presenceWant) try{ presenceCh.track(presenceWant); }catch(e){} readPresence(); } else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT'||st==='CLOSED'){ presenceReady=false; } });
+    }).on('broadcast',{event:'watch'},({payload:p})=>{
+      if(!p || !p.from || MIRROR_ID) return;
+      if(p.off) delete watchers[p.from]; else watchers[p.from]={watching:!!p.watching, ctl:p.ctl||null, at:Date.now()};
+      readPresence();
+    }).subscribe(st=>{ liveReady = st==='SUBSCRIBED'; if(liveReady && presenceWant) sendWatch(); });
   }catch(e){}
 }
 const cached = LS.get('cfgCache', null); if(cached) cfg = sanitizeCfg(cached);
@@ -2304,6 +2315,7 @@ const Player = (function(){
   function mirrorApply(){
     if(!MIRROR_ID || !entered) return;
     const d=devices[MIRROR_ID]; if(!d) return; const sd=d.data||{};
+    if(d.seq && d.seq!==mySeq){ mySeq=d.seq; showPad(); }
     const key=[sd.state, sd.startedAt||'', sd.at||'', sd.target, sd.name||'', sd.unlockReq||'', sd.msg||'', cfg.hardcore, cfg.theme].join('|');
     if(key===mKey) return; mKey=key;
     cancelAnimationFrame(raf); stopAutoBack();
