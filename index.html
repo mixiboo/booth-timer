@@ -2,6 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-cache">
 <meta name="color-scheme" content="light only">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>10초 맞추기</title>
@@ -3443,6 +3444,9 @@ const Admin = (function(){
   return {enter(){ entered=true; setConn(connState); setTab('dash'); renderDevices(); if(!liveRaf) liveLoop(); updateWatch(); }};
 })();
 
+/* 지금 열린 버전: 화면 아래 저작권 줄 끝에 보여요. 새로 올릴 때마다 바꿔요 */
+const APP_VER='12.22-3';
+document.querySelectorAll('.credit').forEach(c=>c.append(' · 버전 '+APP_VER));
 /* ================= 시작 ================= */
 const mode = LS.get('mode', null);
 initDb();
