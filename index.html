@@ -751,6 +751,12 @@ html.perf .confetti{display:none!important}
 #rsList .ava{width:44px;height:44px}
 .rsHint{text-align:center;color:var(--muted);font-size:14px;margin-top:12px}
 #clock.cd{font-size:min(30vw,48vh)!important;color:var(--red)}
+.prizeCard{display:inline-flex;align-items:center;gap:12px;margin-top:10px;border-radius:18px;padding:10px 22px;font-weight:900;font-size:clamp(20px,2.6vw,32px);animation:prizePop .55s cubic-bezier(.3,1.5,.5,1) both .25s}
+.prizeCard small{display:block;font-size:.55em;font-weight:700;opacity:.8}
+.prizeCard .pzIc{font-size:1.5em;line-height:1}
+.prizeCard.turtle{background:linear-gradient(90deg,#2fbf71,#16a3a0);color:#fff;box-shadow:0 6px 24px rgba(22,163,160,.45)}
+.prizeCard.draw{background:linear-gradient(90deg,#f7d046,#f0a81e);color:#4a3000;box-shadow:0 6px 20px rgba(240,168,30,.35)}
+@keyframes prizePop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:none}}
 .streakTag{display:inline-block;margin-top:6px;background:linear-gradient(90deg,#f7d046,#f0a81e);color:#4a3000;border-radius:999px;padding:4px 14px;font-weight:900;font-size:clamp(16px,2vw,22px)}
 .authPanel{display:flex;flex-direction:column;gap:14px}
 .authNote{background:#eef6f4;color:#22484c;border-radius:12px;padding:10px 12px;font-size:14px;line-height:1.5}
@@ -906,6 +912,7 @@ html.perf .confetti{display:none!important}
             <label class="qSw"><input type="checkbox" class="sw" id="qRev">개그 모드</label>
             <label class="qSw"><input type="checkbox" class="sw" id="qHard">하드코어 모드</label>
             <label class="qSw"><input type="checkbox" class="sw" id="qQr">참여 QR</label>
+            <label class="qSw"><input type="checkbox" class="sw" id="qPrize">상품 안내</label>
           </div>
           <div class="btnRow" style="align-items:center;margin-top:4px"><button class="btn" id="qGolden">골든 타임 5분</button><span class="hint" id="kTarget"></span></div>
         </div>
@@ -1246,7 +1253,7 @@ html.perf .confetti{display:none!important}
 
 /* ================= 공통 ================= */
 const DEFAULTS = {target:10, tolerance:0.1, decimals:2, bgm:true, volume:0.7, showNumbers:true, locked:false, offset:0, difficulty:'hard', hide3:false, hideSec:3, reverse:false, hardcore:false, hcMove:4, hcJump:3, hcFreq:3, hcFake:true, theme:'light',
-  lockedPads:[], countdown:false, randTarget:false, randMin:5, randMax:15, streak:true, bgmType:'heart', goldenUntil:0, presets:[], qrJoin:false, qrUrl:'',
+  lockedPads:[], countdown:false, randTarget:false, randMin:5, randMax:15, streak:true, bgmType:'heart', goldenUntil:0, presets:[], qrJoin:false, qrUrl:'', prizeOn:true,
   practice:false, perf:false, autoStop:0, rotOn:false, rotList:[4,7,10,14], rotEvery:5, rotSince:0, padTargets:{}, schedule:[]};
 const BGM_TYPES = {heart:'심장 박동', arcade:'아케이드', drone:'잔잔한 긴장'};
 const PRESET_KEYS = ['practice','perf','autoStop','target','tolerance','difficulty','decimals','bgm','bgmType','volume','hide3','hideSec','reverse','hardcore','hcMove','hcJump','hcFreq','hcFake','countdown','randTarget','randMin','randMax','streak'];
@@ -1294,6 +1301,7 @@ function sanitizeCfg(d){
   c.randMax = Math.min(90, Math.max(c.randMin, Math.round(Number(c.randMax))||15));
   if(!(c.bgmType in BGM_TYPES)) c.bgmType='heart';
   c.goldenUntil = Math.max(0, Number(c.goldenUntil)||0);
+  c.prizeOn = c.prizeOn!==false;
   c.qrJoin=!!c.qrJoin; c.qrUrl = /^https?:\/\/[^\s"'<>]{3,300}$/.test(String(c.qrUrl||'').trim()) ? String(c.qrUrl).trim() : '';
   c.lockedPads = Array.isArray(c.lockedPads) ? [...new Set(c.lockedPads.filter(x=>typeof x==='string' && /^[a-z0-9]{4,40}$/.test(x)))].slice(0,100) : [];
   c.presets = Array.isArray(c.presets) ? c.presets.filter(x=>x && typeof x.name==='string' && x.data && typeof x.data==='object').slice(0,6).map(x=>{ const d={}; PRESET_KEYS.forEach(k=>{ if(k in x.data) d[k]=x.data[k]; }); return {name:String(x.name).slice(0,12), data:d}; }) : [];
@@ -1371,6 +1379,15 @@ function nextNo(){
   return Math.max(mx, localNo) + 1;
 }
 
+/* 상품: 화면에 목표 시간이 딱 맞게 나오면 행운 거북이, 그 밖의 성공(허용 오차 안)은 제비뽑기 */
+function prizeOf(ok, shownErr){ if(!ok) return ''; return shownErr===0 ? 'turtle' : 'draw'; }
+function prizeEl(kind){
+  const c=document.createElement('div'); c.className='prizeCard '+kind;
+  const ic=document.createElement('span'); ic.className='pzIc'; ic.textContent = kind==='turtle' ? '🐢' : '🎟️';
+  const tx=document.createElement('span'); tx.textContent = kind==='turtle' ? '행운 거북이 당첨!' : '제비뽑기 기회 당첨!';
+  const sm=document.createElement('small'); sm.textContent = kind==='turtle' ? '딱 맞췄어요! 부스에서 행운 거북이를 받아 가세요' : '부스에서 제비뽑기를 해 보세요';
+  tx.append(sm); c.append(ic, tx); return c;
+}
 /* ================= Supabase 연결 ================= */
 const SUPABASE_URL = 'https://speibabeuzzysgrpbciy.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_xAC3CqIB5oKaHZKOdeybEQ_4qRDG3wF';
@@ -2036,6 +2053,8 @@ const Player = (function(){
     const l1=document.createElement('div'); const noSpan=document.createElement('span'); noSpan.id='resNo'; noSpan.textContent=last.practice ? '연습  ·  ' : ''; l1.append(noSpan, '목표 '); const s1=document.createElement('strong'); s1.textContent=fmtSec(last.reverse?0:last.target,dec)+'초'; l1.append(s1); l1.append('  ·  오차 '); const s2=document.createElement('strong'); s2.textContent=fmtErr(shownErr,dec)+'초'; l1.append(s2);
     d.append(l1);
     if(auto===true){ const am=document.createElement('div'); am.className='autoStopNote'; am.textContent='목표보다 '+last.autoStop+'초 넘게 지나서 자동으로 멈췄어요'; d.append(am); }
+    last.prize = (!last.practice && cfg.prizeOn) ? prizeOf(ok, shownErr) : '';
+    if(last.prize){ const pz=document.createElement('div'); pz.append(prizeEl(last.prize)); d.append(pz); }
     if(ok && cfg.streak && streak>=3){ const sk=document.createElement('div'); const tg=document.createElement('span'); tg.className='streakTag'; tg.textContent=streak+'연속 성공 보너스!'; sk.append(tg); d.append(sk); }
     Audio.result(ok, cfg.volume);
     const rec = {no:last.no, target:last.target, tolerance:last.tolerance, decimals:dec, elapsedMs:judged, displayMs:shownMs, rawMs:Math.round(raw), errorMs:errMs, success:ok, at:Date.now(), pad:mySeq||undefined};
@@ -2047,9 +2066,9 @@ const Player = (function(){
     if(!last.practice) saveRecord(rec, last.id).then(no=>{
       if(!no || !last || last.id!==myId || no===last.no) return;
       last.no=no; rec.no=no; localNo=Math.max(localNo,no);
-            if(state==='result') writeStatus({state:'result', no, name:last.name||undefined, target:last.target, elapsedMs:shownMs, success:ok, decimals:dec, msg:last.msg, reverse:last.reverse, at:Date.now()});
+            if(state==='result') writeStatus({state:'result', no, name:last.name||undefined, target:last.target, elapsedMs:shownMs, success:ok, decimals:dec, msg:last.msg, reverse:last.reverse, prize:last.prize||undefined, at:Date.now()});
     });
-    writeStatus({state:'result', no:last.no, target:last.target, elapsedMs:shownMs, success:ok, decimals:dec, msg:msgTxt, reverse:last.reverse, at:Date.now()});
+    writeStatus({state:'result', no:last.no, target:last.target, elapsedMs:shownMs, success:ok, decimals:dec, msg:msgTxt, reverse:last.reverse, prize:last.prize||undefined, at:Date.now()});
   }
   /* 시작하면 시상대가 오른쪽 위 순위판 자리로 스르륵 줄어들며 이동해요 */
   function flyToCorner(pR){
@@ -2206,7 +2225,7 @@ const Player = (function(){
       if(!last || last.id!==id) return;
       last.name=name||'';
       const chip=$('nameChip'); chip.firstChild.textContent = name ? name+' 님, 이름을 남겼어요 (고치기)' : '익명으로 남겼어요 (이름 남기기)'; chip.classList.toggle('done', !!name);
-      writeStatus({state:'result', no:last.no, name:name||undefined, target:last.target, elapsedMs:rec.displayMs, success:rec.success, decimals:rec.decimals, msg:last.msg, reverse:last.reverse, at:Date.now()});
+      writeStatus({state:'result', no:last.no, name:name||undefined, target:last.target, elapsedMs:rec.displayMs, success:rec.success, decimals:rec.decimals, msg:last.msg, reverse:last.reverse, prize:last.prize||undefined, at:Date.now()});
       if(name && !photos[id] && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) Photo.offer(id);
     };
     let busy=false;
@@ -2411,6 +2430,7 @@ const Player = (function(){
       if(sd.success) b.insertAdjacentHTML('beforeend','<svg class="okCheck" viewBox="0 0 52 52"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-16"/></svg>');
       b.append(sd.msg||(sd.success?'성공!':'실패')); b.classList.add('reveal');
       const dd=$('resultDetail'); dd.textContent=''; const l1=document.createElement('div'); l1.append('목표 '); const s1=document.createElement('strong'); s1.textContent=fmtSec(sd.reverse?0:(sd.target||0),dec)+'초'; l1.append(s1,'  ·  오차 '); const s2=document.createElement('strong'); s2.textContent=fmtErr(t-T,dec)+'초'; l1.append(s2); dd.append(l1);
+      if(sd.prize==='turtle'||sd.prize==='draw'){ const pz=document.createElement('div'); pz.append(prizeEl(sd.prize)); dd.append(pz); }
       const chip=$('nameChip'); chip.style.display = cfg.practice ? 'none' : '';
       const nm=cleanName(sd.name||''); chip.firstChild.textContent = nm ? nm+' 님, 이름을 남겼어요 (고치기)' : '이름 남기고 존재감 내뿜기'; chip.classList.toggle('done', !!nm);
       $('autoBack').textContent=''; return;
@@ -2583,7 +2603,7 @@ const Admin = (function(){
     const rb=el('button','btn'+(cfg.randTarget?' on':''),'랜덤'); rb.onclick=()=>saveCfg({randTarget:!cfg.randTarget}, cfg.randTarget?'랜덤 목표를 껐어요':'랜덤 목표를 켰어요 ('+cfg.randMin+'~'+cfg.randMax+'초)'); q.append(rb);
     const qd=$('quickDiff'); qd.textContent='';
     ['easy','normal','hard'].forEach(k=>{ const b=el('button','btn'+(cfg.difficulty===k?' on':''), DIFF_LBL[k]); b.onclick=()=>saveCfg({difficulty:k}, '난이도를 '+DIFF_LBL[k]+'(으)로 바꿨어요'); qd.append(b); });
-    $('qQr').checked=cfg.qrJoin; renderQrCard();
+    $('qQr').checked=cfg.qrJoin; $('qPrize').checked=cfg.prizeOn; renderQrCard();
     $('qBgm').checked=cfg.bgm; $('qCount').checked=cfg.countdown; $('qHide').checked=cfg.hide3; $('qRev').checked=cfg.reverse; $('qHard').checked=cfg.hardcore;
     $('qHideLbl').textContent='숫자 가리기 '+cfg.hideSec+'초';
     const gOn=goldenOn();
@@ -2609,6 +2629,7 @@ const Admin = (function(){
   }
   const qrToggle=on=>saveCfg({qrJoin:on}, on?'참여 QR을 켰어요. 패드 왼쪽 위에 QR 아이콘이 떠요':'참여 QR을 껐어요');
   $('qQr').onchange=e=>qrToggle(e.target.checked);
+  $('qPrize').onchange=e=>saveCfg({prizeOn:e.target.checked}, e.target.checked?'상품 안내를 켰어요. 10.00초 딱이면 행운 거북이, 성공이면 제비뽑기로 안내해요':'상품 안내를 껐어요');
   $('qrOn').onchange=e=>qrToggle(e.target.checked);
   $('qrUrlSave').onclick=()=>{ const v=$('qrUrlIn').value.trim();
     if(v && !/^https?:\/\/[^\s"'<>]{3,300}$/.test(v)){ toast('https:// 로 시작하는 주소를 적어 주세요'); return; }
@@ -3532,7 +3553,7 @@ const Admin = (function(){
 })();
 
 /* 지금 열린 버전: 화면 아래 저작권 줄 끝에 보여요. 새로 올릴 때마다 바꿔요 */
-const APP_VER='12.22-4';
+const APP_VER='12.22-5';
 document.querySelectorAll('.credit').forEach(c=>c.append(' · 버전 '+APP_VER));
 /* ================= 시작 ================= */
 const mode = LS.get('mode', null);
